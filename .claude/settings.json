@@ -36,6 +36,27 @@
             "statusMessage": "Design deep pass"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && node test-versao.cjs >/dev/null 2>/tmp/versao.err || { cat /tmp/versao.err >&2; exit 2; }",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/bloquear-dados-reais.cjs\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }
