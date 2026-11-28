@@ -1,0 +1,14 @@
+# Dados reais nunca entram no repositório (ele é público)
+*.pdf
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.ods
+backup-*.json
+.env*
+# Cache do verificador de design (Impeccable)
+.impeccable/
+# Fotos dos testes visuais
+visual-after/
+node_modules/

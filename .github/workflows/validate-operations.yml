@@ -11,11 +11,17 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --no-save playwright@1.58.2
       - run: npx playwright install --with-deps chromium
+      - name: Versão e gravação
+        run: node test-versao.cjs && node test-gravacao.cjs
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
       - run: node test-extrato.cjs && node test-estoque.cjs && node test-contagem.cjs && node test-prices.cjs && node test-product-notes.cjs
       - run: FOTOS=visual-after node test-visual.cjs
       - uses: actions/upload-artifact@v4

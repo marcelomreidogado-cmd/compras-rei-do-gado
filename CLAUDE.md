@@ -18,13 +18,20 @@ Painel gerencial de compras do açougue Rei do Gado: visão geral, produtos, fam
 - Arquivo estático; publicado pelo GitHub Pages a partir da `main` (confirmar nas configurações do repositório se mudar).
 - **Decisão do Marcelo (23/11/2026): toda alteração que passar nos testes (`test-*.cjs` + `test-visual.cjs` e o workflow "validar" do PR) já deve ser publicada** — abrir o PR, esperar o "validar" passar e fazer o merge na `main`, sem pedir confirmação de novo.
 
+## Automações do projeto (28/11/2026)
+- **Versão:** nunca editar `VERSION`, meta, rodapé ou `?v=` à mão. `node ferramentas/versao.cjs` sobe o último número e o `?v=` dos `.js` que mudaram em relação à `main` (`3.3.0` para escolher a versão; `--todos` para todos os scripts). `test-versao.cjs` falha se os lugares divergirem ou se um `.js` mudou sem trocar o `?v=` (roda no CI e no gancho `Stop`).
+- **Gravação:** `test-gravacao.cjs` falha se algum código gravar/apagar a raiz da base, usar `transaction` copiando o estado inteiro ou escrever na `compras_gerencial_v2`. Para revisão mais completa, o agente `revisor-gravacao`.
+- **Dados reais:** `.gitignore` e o gancho `.claude/hooks/bloquear-dados-reais.cjs` (PreToolUse em `git add/commit`) recusam PDF, planilha, CSV, backup e `.env`.
+- **Skills:** `/publicar` (versão → testes → PR → "validar" → merge → conferir no ar) e `/conferir-base` (lê só caminhos pequenos do Firebase, nunca grava).
+- `.firebaserc` aponta para `motoboy-ddefa`. Ganchos da Impeccable (design) continuam em `.claude/settings.json`.
+
 ## Fluxo de trabalho
 - Editar → `node --check` no script extraído → testar com um `CENTRAL_PATH` de teste, nunca no estado real → commit em português.
 - Mudança de estrutura do estado: migrar de forma compatível, sem apagar o que já foi importado; backup antes.
 - Usuário (Marcelo) trabalha em português do Brasil, no Mac, e prefere soluções simples, sem terminal.
 
 ## Módulos e visual (17/11/2026)
-- Além do `index.html`: `store.js` (gravação/sincronização), `estoque.js` (Produtos e Complementos, unidades), `contagem.js` (Contagem), `extrato.js` (leitor do PDF do extrato, também roda no Node), `operacoes.js` (aba Operações), `prices.js` (Produtos e preços), `product-notes.js` (marcação "comprado nesta semana" e observações). Cada um carregado com `?v=` — ao mudar o arquivo, subir o `v` no `<script>` do `index.html`. Testes: `node test-extrato.cjs`, `node test-estoque.cjs`, `node test-contagem.cjs`, `node test-prices.cjs`, `node test-product-notes.cjs`, `node test-visual.cjs`.
+- Além do `index.html`: `store.js` (gravação/sincronização), `estoque.js` (Produtos e Complementos, unidades), `contagem.js` (Contagem), `extrato.js` (leitor do PDF do extrato, também roda no Node), `operacoes.js` (aba Operações), `prices.js` (Produtos e preços), `product-notes.js` (marcação "comprado nesta semana" e observações). Cada um carregado com `?v=` — ao mudar o arquivo, rodar `node ferramentas/versao.cjs` (não editar à mão). Testes: `node test-versao.cjs`, `node test-gravacao.cjs`, `node test-extrato.cjs`, `node test-estoque.cjs`, `node test-contagem.cjs`, `node test-prices.cjs`, `node test-product-notes.cjs`, `node test-visual.cjs`.
 - Extrato: um PDF pode ter as 3 lojas; a loja é lida em cada página. A importação confere a soma das quantidades com o "Resumo por operação" do próprio PDF e substitui só as datas lidas de cada loja. Cores das lojas: Coronel #2563eb, Correas #c026d3, Bingen #0d9488 — ver "Regras que não podem ser desfeitas". Decisão do Marcelo (25/11/2026): manter a magenta da Correas mesmo sem ser segura para daltônicos (protanopia confunde Coronel e Correas), porque ninguém da equipe é daltônico; não voltar ao laranja, que é cor de alerta.
 - Não commitar extratos reais nem dados reais (repositório público): testes só com dados fictícios.
 - Visual: classes no fim do `<style>` (`.pn-*` marcação compacta em uma linha; `.pk-row/.pk-chip` filtros de preço). Evitar estilos inline grandes dentro das tabelas — cada produto deve caber em ~2 linhas.
@@ -41,7 +48,7 @@ Polimento visual feito em 15/11/2026. Para não regredir (o Compras piorou em 16
 ### Regras que não podem ser desfeitas (o teste visual falha se forem quebradas)
 Já foram desfeitas por engano mais de uma vez (cores das lojas em 18/11 → 24/11; nome do produto no tablet em 24/11). Antes de mudar cor ou tabela, ler isto:
 1. **Cores das lojas (`STORE_COLORS`) nunca em vermelho, laranja, amarelo ou verde** — essas cores são dos alertas (ruptura, estoque negativo, cobertura baixa, ok). Hoje: Coronel azul `#2563eb`, Correas magenta `#c026d3`, Bingen verde-azulado `#0d9488`. Ao trocar, atualizar junto `.store-cN`, `.family-store.cN .sdot` e as faixas `.st-gN`.
-2. **Tabelas por loja (Produtos, Complementos): Estoque e Vendas da mesma loja têm a mesma faixa de cor**, no cabeçalho e em todas as linhas (`td.st-cell.st-gN` + `td.st-sale.store-cN`). Só ruptura/estoque negativo pintam a célula de vermelho. Vendas em texto na cor da loja; estoque em texto escuro (laranja/vermelho só quando é alerta).
+2. **Tabelas por loja (Produtos, Complementos) — desenho da v3.2.3 (25/11/2026, pedido do Marcelo):** corpo neutro e igual para Estoque e Vendas da mesma loja (o teste confere que os fundos são iguais); a cor da loja aparece só na faixa no topo do cabeçalho (`th.st-gh`, `--store`). Estoque e Vendas sempre com 2 linhas (estoque + dias de cobertura; vendas + média/dia) para os números ficarem na mesma altura. Situação do estoque = barra de 3 px à esquerda + cor do número (vermelho ruptura/negativo, laranja cobertura baixa, roxo excesso), sem pintar o fundo. Vendas em texto escuro, não na cor da loja.
 3. **A coluna do nome do produto aparece em todas as larguras**, inclusive tablet (820 e 1024 px).
 4. Linhas de tabela até 110 px; nada passa da largura da tela.
 
