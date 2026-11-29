@@ -32,10 +32,10 @@ async function cycleProductUnit(encoded){
 
 /* ---------- análise por loja ---------- */
 function stockRow(product){
-  const days=periodDays(),target=Number(app.settings.coverageDays)||7,unit=productMeasureUnit(product),stores={};let te=0,tv=0;
+  const days=periodDays(),prev=typeof hsPrev==='function'?hsPrev():null,target=Number(app.settings.coverageDays)||7,unit=productMeasureUnit(product),stores={};let te=0,tv=0;
   for(const s of STORE_IDS){const e=num(product['estoque_atual_'+s]),v=hsSales(product,s),daily=v/days,cov=daily>0?Math.max(0,e)/daily:(e>0?Infinity:0);
     let status='ok';if(e<-.001)status=v>0?'negative':'review';else if(v>0&&e<=.001)status='rupture';else if(v<=0&&e>.001)status='slow';else if(v<=0&&e<=.001)status='none';else if(cov<Math.min(3,target))status='low';else if(cov>Math.max(30,target*3))status='excess';
-    stores[s]={e,v,daily,cov,status};te+=e;tv+=v;}
+    const pv=prev?hsVal(prev,product,s):null,tr=prev&&pv>0?v/pv-1:null;stores[s]={e,v,daily,cov,status,tr};te+=e;tv+=v;}
   const totalDaily=tv/days,cov=totalDaily>0?Math.max(0,te)/totalDaily:(te>0?Infinity:0);
   // transferência: loja em falta recebe da loja com mais cobertura, sem deixar a doadora abaixo da meta
   const transfers=[];const needs=STORE_IDS.filter(s=>['rupture','negative','low'].includes(stores[s].status)&&stores[s].daily>0);
@@ -47,7 +47,7 @@ function stockRow(product){
 function stockMatch(r,key,store){const list=store==='all'?STORE_IDS:[store],st=list.map(s=>r.stores[s].status);return key==='all'?true:key==='transfer'?r.transfers.some(t=>store==='all'||t.to===store||t.from===store):key==='rupture'?st.includes('rupture'):key==='negative'?st.includes('negative')||st.includes('review'):key==='low'?st.includes('low'):key==='excess'?st.includes('excess'):key==='slow'?st.includes('slow'):true;}
 const STATUS_TXT={negative:'Negativo',review:'Negativo sem venda',rupture:'Ruptura',low:'Cobertura baixa',excess:'Excesso',slow:'Sem giro',ok:'Saudável',none:'Sem movimento'};
 function covText(c){return c===Infinity?'sem venda':c>=99?'99+ dias':`${new Intl.NumberFormat('pt-BR',{maximumFractionDigits:c<10?1:0}).format(c)} d`;}
-function stockCellHtml(x,unit,focus,i){const f=focus?' st-focus':'',none=x.status==='none',sub=none?'—':covText(x.cov),daily=x.daily>0?`${unitQty(x.daily,unit)}/dia`:'—';return`<td class="st-cell st-g${i+1} st-${x.status}${f}" title="${STATUS_TXT[x.status]} · cobertura ${covText(x.cov)}"><b>${unitQty(x.e,unit)}</b><small>${sub}</small></td><td class="st-sale st-g${i+1}${f}" title="Vendido no período · média ${daily}"><b>${unitQty(x.v,unit)}</b><small>${daily}</small></td>`;}
+function stockCellHtml(x,unit,focus,i){const f=focus?' st-focus':'',none=x.status==='none',sub=none?'—':covText(x.cov),daily=x.daily>0?`${unitQty(x.daily,unit)}/dia`:'—',tr=x.tr!=null&&Math.abs(x.tr)>=.05?` <span class="st-trend ${x.tr>0?'up':'down'}" title="Contra o período anterior do mesmo tamanho">${x.tr>0?'▲':'▼'}${fmtPct(Math.abs(x.tr))}</span>`:'';return`<td class="st-cell st-g${i+1} st-${x.status}${f}" title="${STATUS_TXT[x.status]} · cobertura ${covText(x.cov)}"><b>${unitQty(x.e,unit)}</b><small>${sub}</small></td><td class="st-sale st-g${i+1}${f}" title="Vendido no período · média ${daily}"><b>${unitQty(x.v,unit)}</b><small>${daily}${tr}</small></td>`;}
 
 /* ---------- render ---------- */
 function stockSortValue(r,key){if(key==='name')return r.product.produto;if(key==='family')return r.product.familia;if(key==='te')return r.te;if(key==='tv')return r.tv;if(key==='cov')return r.cov===Infinity?1e9:r.cov;if(key.startsWith('c'))return(r.stores[key.slice(1)]?.cov===Infinity?1e9:r.stores[key.slice(1)]?.cov)??0;if(key.startsWith('e'))return r.stores[key.slice(1)]?.e??0;if(key.startsWith('v'))return r.stores[key.slice(1)]?.v??0;return 0;}
