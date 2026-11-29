@@ -13,7 +13,7 @@
 const DB_ROOT='compras_gerencial_v3';
 const LEGACY_PATH='compras_gerencial_v2/state';
 const LOCAL_KEY='rdg_compras_gerencial_v3';
-let dbListeners=[],lastApplied={},opsLoadedFor=null,opsPromise=Promise.resolve(),renderTimer=null;
+let opsWanted=false,dbListeners=[],lastApplied={},opsLoadedFor=null,opsPromise=Promise.resolve(),renderTimer=null;
 const dbRef=path=>fbDB.ref(DB_ROOT+(path?'/'+path:''));
 const fbKey=code=>'p'+encodeURIComponent(String(code)).replace(/\./g,'%2E');
 const cleanJson=value=>JSON.parse(JSON.stringify(value??null));
@@ -39,11 +39,15 @@ function expandOperations(tree,names,opNames){
   operationUnitCache.clear();for(const r of rows)if(operationMeasureUnit(r)==='un'&&Math.abs(r.quantity%1)>1e-9){r.quantity=Math.round(r.quantity)||Math.sign(r.quantity);r.unitRounded=true;}
   return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.productName.localeCompare(b.productName,'pt-BR'));
 }
+/* As movimentações (vários MB com meses de extrato) só são baixadas quando alguém abre a aba Operações
+   ou o detalhe de um produto — quem só usa Produtos/Contagem no celular não baixa nada disso. */
+function ensureOperations(){opsWanted=true;return loadOperations();}
 async function loadOperations(force=false){
-  const key=app.operationsMeta?.importedAt||'';if(!force&&opsLoadedFor===key)return;opsLoadedFor=key;
+  if(!opsWanted)return;
+  const key=app.operationsMeta?.importedAt||'';if(!force&&opsLoadedFor===key)return opsPromise;opsLoadedFor=key;app.operationsLoading=true;
   opsPromise=(async()=>{
     const[tree,names,opNames]=await Promise.all(['operations','operationProducts','operationNames'].map(p=>dbRef(p).once('value').then(s=>s.val())));
-    app.operations=expandOperations(tree,names,opNames);app.operationNames=opNames||{};operationUnitCache.clear();
+    app.operations=expandOperations(tree,names,opNames);app.operationNames=opNames||{};app.operationsLoading=false;operationUnitCache.clear();
     if(typeof renderOperations==='function')renderOperations();
   })();
   return opsPromise;
@@ -51,7 +55,7 @@ async function loadOperations(force=false){
 function monthsBetween(start,end){const out=[];let[y,m]=start.slice(0,7).split('-').map(Number);const[ey,em]=end.slice(0,7).split('-').map(Number);while(y<ey||(y===ey&&m<=em)){out.push(`${y}-${String(m).padStart(2,'0')}`);m++;if(m>12){m=1;y++;}}return out;}
 /* Grava um extrato: para cada loja do PDF, substitui só os dias do período lido. */
 async function saveOperationsImport(parsed,fileName){
-  await opsPromise;
+  await ensureOperations();await opsPromise;
   const updates={},importedAt=new Date().toISOString(),importedBy=currentUser?.email||'Usuário';let current=[...app.operations];
   for(const[store,info]of Object.entries(parsed.byStore)){
     current=current.filter(r=>!(r.store===store&&r.date>=info.start&&r.date<=info.end));
@@ -75,7 +79,7 @@ async function saveOperationsImport(parsed,fileName){
   return{importedAt,stores:Object.keys(parsed.byStore)};
 }
 async function removeOperationsImport(id){
-  const entry=(app.operationsMeta?.importsById||{})[id];if(!entry)return;await opsPromise;
+  const entry=(app.operationsMeta?.importsById||{})[id];if(!entry)return;await ensureOperations();await opsPromise;
   const updates={[`operationsMeta/imports/${id}`]:null,'operationsMeta/importedAt':new Date().toISOString()};
   for(const month of monthsBetween(entry.start,entry.end)){const keep=app.operations.filter(r=>r.store===entry.store&&r.date.startsWith(month)&&!(r.date>=entry.start&&r.date<=entry.end));updates[`operations/${entry.store}/${month}`]=keep.length?{rows:compactOperations(keep),updatedAt:new Date().toISOString()}:null;}
   await dbRef().update(cleanJson(updates));
