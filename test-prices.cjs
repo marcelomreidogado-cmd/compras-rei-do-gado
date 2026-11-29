@@ -13,4 +13,7 @@ vm.runInContext("setPriceDiagnostic('cost')",ctx);assert.equal(vm.runInContext('
 product.custo_atual_002=7;vm.runInContext("setPriceDiagnostic('cost')",ctx);assert.ok(nodes.priceBody.innerHTML.includes('Teste'));assert.ok(nodes.priceInsights.innerHTML.includes('Custo acima da loja mais barata'));
 product.preco_praticado_002=4;vm.runInContext("setPriceDiagnostic('negative')",ctx);assert.ok(nodes.priceInsights.innerHTML.includes('Venda abaixo do custo'));assert.ok(nodes.priceInsights.innerHTML.includes('30.00'),'impacto 10 × (7−4)');
 product.preco_praticado_002=8;vm.runInContext("setPriceDiagnostic('low')",ctx);assert.ok(nodes.priceInsights.innerHTML.includes('preço sugerido 10.00'),'7 ÷ (1 − 30%)');
-console.log('Preços OK: margem e markup, filtros clicáveis, custo diferente, abaixo do custo e preço para a meta.');
+for(const st of ['001','002','003']){product['custo_atual_'+st]=5;product['preco_praticado_'+st]=6;}vm.runInContext("setPriceDiagnostic('low')",ctx);
+assert.equal((nodes.priceInsights.innerHTML.match(/openPriceProduct\('001'\)/g)||[]).length,1,'produto aparece uma vez só nas prioridades, com as 3 lojas juntas');assert.ok(/Cor.*Crr.*Bin/s.test(nodes.priceInsights.innerHTML));
+product.custo_atual_001=60.99;product.preco_praticado_001=10.9;vm.runInContext("setPriceDiagnostic('all')",ctx);assert.ok(nodes.priceInsights.innerHTML.includes('custo muito acima do preço'),'custo absurdo vai para o aviso de cadastro');
+console.log('Preços OK: margem e markup, filtros clicáveis, custo diferente, abaixo do custo, preço para a meta, prioridades sem repetir produto e aviso de custo suspeito.');
