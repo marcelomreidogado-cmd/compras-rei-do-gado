@@ -73,4 +73,13 @@ ctx.app.settings.trend = false; assert.equal(run(`purchaseDaily(${JSON.stringify
 ctx.app.settings = {}; ctx.app.products = [{ codigo_produto: '001604', produto: 'BLEND BURGER DO REI HAMBURGUERIA' }, { codigo_produto: '1', produto: 'PICANHA' }];
 assert.deepEqual([...run('noBuySet()')], ['001604'], 'Blend burger fica fora da sugestão por padrão');
 run("noBuyToggle('001604',false)"); assert.equal(run('noBuySet()').size, 0, 'pode voltar para a sugestão');
-console.log('Histórico OK: tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
+// 12. conferência planilha × extrato: período certo confere; período errado (planilha com o dobro) avisa
+Object.assign(ctx, { STORES: { '001': 'Coronel', '002': 'Correas', '003': 'Bingen' }, fmtPct: x => Math.round(x * 100) + '%', fmtQty: String });
+ctx.app.operations = []; for (let d = 1; d <= 14; d++) ctx.app.operations.push({ store: '001', productCode: '000221', date: '2026-11-' + String(d).padStart(2, '0'), category: 'sale', quantity: -10 });
+ctx.__m = new Map([['p000221', [70, 0, 0]]]);
+assert.equal(run("hsCheckExtrato(__m,'2026-11-08','2026-11-14')").status, 'ok', '70 kg na planilha = 7 dias × 10 kg no extrato');
+ctx.__m = new Map([['p000221', [140, 0, 0]]]);
+const chk = run("hsCheckExtrato(__m,'2026-11-08','2026-11-14')"); assert.equal(chk.status, 'diverge'); assert.equal(Math.round(chk.r * 100), 100);
+assert.ok(run("hsCheckHtml(hsCheckExtrato(__m,'2026-11-08','2026-11-14'),'2026-11-08','2026-11-14')").includes('Confira se o período'));
+assert.equal(run("hsCheckExtrato(__m,'2026-11-10','2026-11-20')").status, 'fora', 'extrato não cobre o período: não confere');
+console.log('Histórico OK: confere planilha × extrato, tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');

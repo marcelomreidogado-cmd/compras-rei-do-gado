@@ -86,7 +86,7 @@ function hsPlanText(start,end){
   }
   return{html:h,ok:true};
 }
-function hsAskPeriod(fileName){
+function hsAskPeriod(fileName,products){
   return new Promise(resolve=>{
     const latest=hsLatest(),start=latest?hsDay(latest.end,1):'',end=hsToday();
     let modal=document.getElementById('hsModal');if(!modal){modal=document.createElement('div');modal.id='hsModal';modal.className='modalback';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');document.body.appendChild(modal);}
@@ -95,13 +95,46 @@ function hsAskPeriod(fileName){
       <div class="hs-dates"><label>Início <input type="date" id="hsStart" value="${start}" max="${end}"></label><label>Fim <input type="date" id="hsEnd" value="${end}" max="${end}"></label></div>
       <div id="hsPlanBox" class="hs-plan"></div></div>
       <div class="modalfoot"><button class="btn" id="hsCancel" type="button">Cancelar</button><button class="btn primary" id="hsOk" type="button">Continuar</button></div></div>`;
-    const $=id=>document.getElementById(id),upd=()=>{const t=hsPlanText($('hsStart').value,$('hsEnd').value);$('hsPlanBox').innerHTML=t.html;const chk=()=>{$('hsOk').disabled=!(t.ok||(t.needChoice&&modal.querySelector('input[name=hsAction]:checked')));};modal.querySelectorAll('input[name=hsAction]').forEach(r=>r.onchange=chk);chk();};
+    const imp=products?new Map(Object.entries(hsBlockFrom(products,{start:'',end:''},{}).s)):null,names=products?new Map(products.map(p=>[fbKey(p.codigo_produto),p.produto])):null;
+    const $=id=>document.getElementById(id),upd=()=>{const a=$('hsStart').value,z=$('hsEnd').value,t=hsPlanText(a,z);$('hsPlanBox').innerHTML=t.html+(imp&&a&&z&&z>=a?(app.operations?.length?hsCheckHtml(hsCheckExtrato(imp,a,z,names),a,z):app.operationsLoading?'<p class="hs-msg hs-muted">Conferindo com o extrato…</p>':''):'');const chk=()=>{$('hsOk').disabled=!(t.ok||(t.needChoice&&modal.querySelector('input[name=hsAction]:checked')));};modal.querySelectorAll('input[name=hsAction]').forEach(r=>r.onchange=chk);chk();};
     const finish=v=>{modal.classList.remove('open');resolve(v);};
     $('hsStart').onchange=$('hsEnd').onchange=upd;$('hsStart').oninput=$('hsEnd').oninput=upd;
     $('hsCancel').onclick=()=>finish(null);
     $('hsOk').onclick=()=>{const s=$('hsStart').value,e=$('hsEnd').value,a=modal.querySelector('input[name=hsAction]:checked')?.value||'save';finish({start:s,end:e,action:a,...hsPlan(s,e)});};
     upd();modal.classList.add('open');$('hsStart').focus();
+    if(imp&&!app.operations?.length&&typeof ensureOperations==='function'){app.operationsLoading=true;ensureOperations().then(()=>{if(modal.classList.contains('open'))upd();}).catch(()=>{app.operationsLoading=false;});}
   });
+}
+
+/* ---------- conferência planilha × extrato (v3.10) ----------
+   A planilha e o extrato (aba Operações) trazem a venda dos mesmos dias. Se o período informado na importação
+   estiver errado, a venda da planilha fica bem diferente da do extrato. Compara a quantidade vendida por loja
+   (só produtos que estão nos dois) e avisa acima de 15% de diferença. Não bloqueia nada. */
+const hsChkCache=new Map();
+function hsCheckExtrato(sales,start,end,names){
+  const ops=app.operations||[];if(!ops.length)return{status:'sem'};
+  let tot=0;for(const v of sales.values())for(const x of v)tot+=num(x);const key=[start,end,ops.length,app.salesBlocksVersion||0,sales.size,Math.round(tot*1000)].join('|');if(hsChkCache.has(key))return hsChkCache.get(key);
+  const bounds={},ext=new Map();
+  for(const o of ops){const b=bounds[o.store]||(bounds[o.store]={min:o.date,max:o.date});if(o.date<b.min)b.min=o.date;if(o.date>b.max)b.max=o.date;
+    if(o.category==='sale'&&o.date>=start&&o.date<=end){const k=fbKey(o.productCode),t=ext.get(k)||[0,0,0],i=STORE_IDS.indexOf(o.store);if(i>=0){t[i]+=Math.abs(num(o.quantity));ext.set(k,t);}}}
+  const lojas=STORE_IDS.filter(st=>bounds[st]&&bounds[st].min<=start&&bounds[st].max>=end);
+  let res;
+  if(!lojas.length){const mx=Object.values(bounds).map(b=>b.max).sort().pop();res={status:'fora',max:mx};}
+  else{
+    const keys=[...sales.keys()].filter(k=>ext.has(k)),per=lojas.map(st=>{const i=STORE_IDS.indexOf(st);let p=0,e=0;for(const k of keys){p+=num(sales.get(k)[i]);e+=ext.get(k)[i];}return{store:st,p,e,r:e>0?p/e-1:null};});
+    const P=per.reduce((a,x)=>a+x.p,0),E=per.reduce((a,x)=>a+x.e,0),r=E>0?P/E-1:null;
+    const top=keys.map(k=>{let p=0,e=0;for(const st of lojas){const i=STORE_IDS.indexOf(st);p+=num(sales.get(k)[i]);e+=ext.get(k)[i];}return{k,name:names?.get(k)||k,p,e,d:p-e};}).filter(x=>Math.abs(x.d)>Math.max(3,.3*Math.max(x.p,x.e))).sort((a,b)=>Math.abs(b.d)-Math.abs(a.d)).slice(0,3);
+    res={status:r!=null&&Math.abs(r)>.15||per.some(x=>x.r!=null&&Math.abs(x.r)>.25&&x.e>20)?'diverge':'ok',P,E,r,per,top,lojas,faltam:STORE_IDS.filter(st=>!lojas.includes(st))};
+  }
+  if(hsChkCache.size>20)hsChkCache.clear();hsChkCache.set(key,res);return res;
+}
+function hsNames(){return new Map((app.products||[]).map(p=>[fbKey(p.codigo_produto),p.produto]));}
+function hsCheckHtml(c,start,end){
+  if(!c||c.status==='sem')return'';
+  if(c.status==='fora')return`<p class="hs-msg hs-muted">Conferência com o extrato: o extrato vai até ${hsFmt(c.max)}, então não dá para conferir ${hsFmt(start)}–${hsFmt(end)}. Importe o extrato na aba Operações para conferir.</p>`;
+  const pct=x=>x==null?'—':Math.abs(x)<.005?'igual':`${x>0?'+':'−'}${fmtPct(Math.abs(x))}`,lojas=c.per.map(x=>`${STORES[x.store]} ${pct(x.r)}`).join(' · ');
+  if(c.status==='ok')return`<p class="hs-msg ok">✓ Confere com o extrato: venda da planilha ${fmtQty(Math.round(c.P))} × extrato ${fmtQty(Math.round(c.E))} (${pct(c.r)}).${c.faltam.length?` ${c.faltam.map(s=>STORES[s]).join(', ')} sem extrato nesses dias.`:''}</p>`;
+  return`<p class="hs-msg bad">⚠ A venda da planilha está ${pct(c.r)} em relação ao extrato nesses dias (${lojas}). Confira se o período informado é o mesmo que você escolheu no Alterdata.${c.top.length?` Maiores diferenças: ${c.top.map(x=>`${esc(x.name)} ${fmtQty(Math.round(x.p))} × ${fmtQty(Math.round(x.e))}`).join(' · ')}.`:''}</p>`;
 }
 /* monta o bloco a partir dos produtos importados e prepara a gravação (multi-caminho, junto com o core) */
 function hsBlockFrom(products,per,meta){
@@ -143,6 +176,7 @@ function hsBarHtml(){
   const late=hsDays(last.end,hsToday())-1;if(late>7)warn.push(`<span class="hs-w bad" title="A sugestão de compras usa a venda importada: importe o relatório dos dias que faltam">Última venda importada é de ${hsFmt(last.end)} (há ${late} dias)</span>`);
   if(a.gaps.length)warn.push(`<span class="hs-w bad" title="Importe o relatório destes dias para completar">Falta importar: ${a.gaps.slice(0,3).map(g=>g.start===g.end?hsFmt(g.start):`${hsFmt(g.start)}–${hsFmt(g.end)}`).join(', ')}${a.gaps.length>3?` e mais ${a.gaps.length-3}`:''}</span>`);
   const est=a.used.filter(b=>b.est);if(est.length)warn.push(`<span class="hs-w" title="Venda tirada na proporção dos dias quando uma importação nova cruzou com ela">Estimado: ${est.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} (${esc(b.est)})`).join(' · ')}</span>`);
+  if(app.operations?.length){const c=hsCheckExtrato(a.sales,a.range.start,a.range.end,hsNames());if(c.status==='diverge')warn.push(`<span class="hs-w bad" title="${esc(hsCheckHtml(c,a.range.start,a.range.end).replace(/<[^>]+>/g,''))}">Planilha × extrato: ${c.r>0?'+':'−'}${fmtPct(Math.abs(c.r||0))} na venda</span>`);}
   if(a.partial.length)warn.push(`<span class="hs-w" title="A planilha não separa as vendas por dia: a parte que cai no período é proporcional aos dias">Estimado: ${a.partial.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} entra com ${b.inDays} de ${b.days} dias`).join(' · ')}</span>`);
   return`<div class="hs-bar"><span class="hs-lab">Vendas analisadas</span><div class="pk-row">${Object.entries(HS_VIEWS).map(([k,l])=>`<button type="button" class="pk-chip${hsView.mode===k?' on':''}" aria-pressed="${hsView.mode===k}" onclick="hsSetView('${k}')">${l}</button>`).join('')}</div>
     ${hsView.mode==='custom'?`<label class="hs-d">de <input type="date" value="${a.range.start}" onchange="hsSetView('custom',this.value,null)"></label><label class="hs-d">a <input type="date" value="${a.range.end}" onchange="hsSetView('custom',null,this.value)"></label>`:''}

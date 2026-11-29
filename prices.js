@@ -18,16 +18,11 @@ function renderPrices(){
   const base=app.products.map(p=>{const r=buildPriceRow(p);r.stats=priceStoreStats(r);const ps=[r.p1,r.p2,r.p3].filter(v=>v>0);r.spread=ps.length>1?Math.max(...ps)-Math.min(...ps):0;return r;}).filter(r=>(!query||norm(r.product.produto+' '+r.product.codigo_produto).includes(query))&&(!selectedPriceFamilies.size||selectedPriceFamilies.has(r.product.familia))&&(priceViewMode==='hidden'?hidden.has(String(r.product.codigo_produto)):!hidden.has(String(r.product.codigo_produto)))&&(priceViewMode!=='different'||r.different));
   const rows=base.filter(r=>priceDiagnosticMatch(r,priceDiagnostic));
   const tot=base.reduce((a,r)=>{a.rev+=r.stats.revenue;a.gross+=r.stats.gross;a.below+=r.stats.belowCost;return a;},{rev:0,gross:0,below:0}),count=k=>base.filter(r=>priceDiagnosticMatch(r,k)).length;
-  const lowGap=base.reduce((a,r)=>a+r.stats.per.reduce((b,s)=>b+(s.c>0&&s.p>0&&s.margin<target?s.q*(s.c/(1-target)-s.p):0),0),0);
-  const tile=(key,label,value,sub,kind='')=>`<button type="button" class="op3-kpi pr3-tile ${kind}${priceDiagnostic===key?' on':''}" aria-pressed="${priceDiagnostic===key}" onclick="setPriceDiagnostic('${key}')"><span class="op3-kl">${label}</span><strong>${value}</strong><span class="op3-ks">${sub}</span></button>`;
-  document.getElementById('priceKpis').innerHTML=`<div class="op3-kpis pr3-kpis">
-    ${tile('all','Margem bruta ponderada',tot.rev>0?fmtPct(tot.gross/tot.rev):'—',`resultado ${fmtMoney(tot.gross)} · receita ${fmtMoney(tot.rev)}`)}
-    ${tile('negative','Abaixo do custo',count('negative'),tot.below?`perda de ${fmtMoney(tot.below)} no período`:'nenhum item',count('negative')?'alert':'')}
-    ${tile('low',`Margem abaixo de ${fmtPct(target)}`,count('low'),lowGap>0?`${fmtMoney(lowGap)} para chegar na meta`:'todos na meta',count('low')?'warn':'')}
-    ${tile('price','Preço diferente',count('price'),'entre as lojas')}
-    ${tile('cost','Custo diferente',count('cost'),'entre as lojas')}
-    ${tile('missing','Sem custo ou preço',count('missing'),'fora das contas')}
-  </div><div class="pr3-bar"><span class="op3-muted">${priceDiagnostic!=='all'?`Filtro: <b>${esc(PRICE_FILTERS[priceDiagnostic])}</b> · <button type="button" class="op3-link" onclick="setPriceDiagnostic('all')">limpar</button>`:`${rows.length} produtos`}</span><label class="pr3-target">Meta de margem bruta <input id="priceTargetInput" type="number" min="5" max="80" step="1" value="${Math.round(target*100)}"> %</label></div>`;
+  // v3.10: filtros da tabela numa faixa só (a margem e os valores ficam no painel de cima, sem repetir)
+  const chip=(key,label,n,kind='')=>`<button type="button" class="pk-chip${kind?' '+kind:''}${priceDiagnostic===key?' on':''}" aria-pressed="${priceDiagnostic===key}" onclick="setPriceDiagnostic('${key}')">${label} <strong>${n}</strong></button>`;
+  document.getElementById('priceKpis').innerHTML=`<div class="pr3-filterbar"><span class="pr3-fl">Tabela de produtos</span><div class="pk-row">
+    ${chip('all','Todos',base.length)}${chip('negative','Abaixo do custo',count('negative'),count('negative')?'alert':'')}${chip('low',`Margem abaixo de ${fmtPct(target)}`,count('low'),count('low')?'alert':'')}${chip('price','Preço diferente entre lojas',count('price'))}${chip('cost','Custo diferente entre lojas',count('cost'))}${chip('missing','Sem custo ou preço',count('missing'))}
+  </div><label class="pr3-target">Meta de margem bruta <input id="priceTargetInput" type="number" min="5" max="80" step="1" value="${Math.round(target*100)}"> %</label></div>`;
   document.getElementById('priceTargetInput').onchange=e=>{const v=Number(e.target.value)/100;if(!(v>0&&v<.9))return;app.settings.targetMargin=v;saveState();renderPrices();queueCentralSave('price_target');};
   document.getElementById('priceCountLabel').textContent=`${rows.length} de ${base.length} produtos`;
   rows.sort((a,b)=>{const x=priceSortValue(a,priceSort.key),y=priceSortValue(b,priceSort.key);return priceSort.dir*(typeof x==='string'?x.localeCompare(y,'pt-BR'):(x??-Infinity)-(y??-Infinity));});
