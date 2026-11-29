@@ -45,8 +45,7 @@ function pxWaterfall(tot){
     const words=l.split(' '),mid=Math.ceil(words.length/2);svg+=`<text x="${x+bw/2}" y="${H-pb+16}" text-anchor="middle" class="op3-axis">${esc(words.slice(0,mid).join(' '))}</text><text x="${x+bw/2}" y="${H-pb+30}" text-anchor="middle" class="op3-axis">${esc(words.slice(mid).join(' '))}</text>`;});
   return svg+'</svg>';
 }
-function renderPriceExec(rows){
-  const box=document.getElementById('priceExec');if(!box)return;
+function pxRenderExec(box,rows){
   const{items,tot}=pxAnalyze(rows),meta=tot.target,per=pxView.per==='mes'?'/mês':'no período',lift=tot.rev>0?(tot.gross+tot.gain)/(tot.rev+tot.below+tot.meta):null;
   const tiers=Object.keys(PX_TIERS).map(k=>{const l=items.filter(i=>i.tier===k);return{k,n:l.length,g:l.reduce((a,i)=>a+i.gain,0)};});
   // quem puxa a margem para baixo: lacuna até a meta, em R$
@@ -75,6 +74,7 @@ function renderPriceExec(rows){
 /* Plano de ação: uma linha por produto, com prioridade, preço atual → sugerido por loja e ganho. */
 function renderPricePlan(rows){
   let box=document.getElementById('priceInsights');if(!box){box=document.createElement('div');box.id='priceInsights';document.querySelector('#page-prices .tablewrap').after(box);}
+  box.hidden=pxView.tab!=='exec';if(box.hidden)return;
   const{items,tot}=pxAnalyze(rows),t=tot.target,per=pxView.per==='mes'?'/mês':'no período';
   const all=items.filter(i=>i.tier).sort((a,b)=>Object.keys(PX_TIERS).indexOf(a.tier)-Object.keys(PX_TIERS).indexOf(b.tier)||b.gain-a.gain);
   const list=all.filter(i=>pxView.tier==='all'||i.tier===pxView.tier);
@@ -87,4 +87,131 @@ function renderPricePlan(rows){
     if(i.gCost>0){const cMin=i.cMin,caras=i.lojas.filter(l=>l.c>cMin+0.01);if(caras.length)acoes.push(`<li class="pr3-issue"><b>Custo acima da loja mais barata</b> <span class="op3-muted">em ${caras.map(l=>PR[l.store]).join(', ')}</span> → ${fmtCurrency(Math.max(...caras.map(l=>l.c-cMin)))} por item</li>`);}
     return`<tr><td><span class="px-tier" style="--t:${tier.cor}">${tier.label}</span><small class="px-acao">${esc(tier.acao)}</small></td><td class="op3-name"><button type="button" class="op3-link" onclick="openPriceProduct('${encodeURIComponent(i.code)}')">${esc(i.name)}</button><small>${esc(i.code)} · ${esc(i.fam)}</small></td><td class="num"><b class="${i.worst<t?'pr3-neg':''}">${fmtPct(i.margin)}</b><small>→ ${i.newMargin!=null?fmtPct(i.newMargin):'—'}</small></td><td><ul class="pr3-issues">${acoes.join('')}</ul></td><td class="num" title="Custo ${fmtCurrency(pxView.per==='mes'?pxMes(i.gCost):i.gCost)} · abaixo do custo ${fmtCurrency(pxView.per==='mes'?pxMes(i.gBelow):i.gBelow)} · meta ${fmtCurrency(pxView.per==='mes'?pxMes(i.gMeta):i.gMeta)}"><b>+ ${pxMoney(i.gain)}</b><small>${per}</small></td></tr>`;}).join('');
   box.innerHTML=`<div class="card op3-card"><div class="cardhead"><h2>🎯 Plano de ação por prioridade</h2><span>${all.length} produto(s) · ganho possível + ${pxMoney(tot.gain)} ${per} · uma linha por produto, lojas juntas</span></div><div class="cardbody">${sus}${chips}${list.length?`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl pr3-prio"><thead><tr><th>Prioridade</th><th>Produto</th><th class="num">Margem hoje → depois</th><th>O que acontece → o que fazer</th><th class="num">Ganho</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>${list.length>pxView.limit?`<button class="btn sm op3-more" type="button" onclick="pxView.limit+=20;renderPrices()">Ver mais ${Math.min(20,list.length-pxView.limit)} de ${list.length}</button>`:''}`:'<p class="op3-muted">Nenhuma ocorrência nos produtos filtrados. 👍</p>'}</div></div>`;
+}
+
+/* v3.7 (29/11/2026): sub-abas Visão executiva · Margem real · Simulador preço × volume.
+   Margem real: a perda do extrato (Operações) vira custo. Por produto × loja, no período da planilha
+   (ou nos últimos 90 dias do extrato, se ele cobrir menos de 14 dias da planilha):
+     perda% = kg perdidos (limpeza, sangue, estragado, perda na loja) ÷ kg que saíram com uso
+              (venda + produção/desossa + transferência para outra loja: peça que vira outros cortes não conta só a venda dela)
+     falta% = (falta − sobra no inventário) ÷ essas mesmas saídas, só quando positivo (sobra não barateia o custo)
+     custo real = custo × (1 + perda% + falta%)   ·   margem real = (preço − custo real) ÷ preço
+   Simulador: lucro igual com outro preço → kg necessários = lucro de hoje ÷ (preço novo − custo). Margem % não muda com volume. */
+Object.assign(pxView,{tab:'exec',realLimit:15,sim:'',simStore:'all',simPct:0,simReal:true});
+let pxOpsAsked=false;
+const PX_TABS={exec:'Visão executiva',real:'Margem real (com perdas)',sim:'Simulador preço × volume'};
+function pxSetTab(k){pxView.tab=k;renderPrices();}
+function pxOpsRange(){
+  const ops=app.operations||[];if(!ops.length)return null;
+  let min=ops[0].date,max=min;for(const o of ops){if(o.date<min)min=o.date;if(o.date>max)max=o.date;}
+  const s=app.period?.start,e=app.period?.end;
+  if(s&&e){const a=s>min?s:min,b=e<max?e:max;if(a<=b&&opDaysBetween(a,b)>=14)return{start:a,end:b,fit:'planilha'};}
+  const a=opDay(max,-89);return{start:a<min?min:a,end:max,fit:'extrato'};
+}
+function pxLossMap(range){
+  const map=new Map();
+  for(const o of app.operations||[]){if(o.date<range.start||o.date>range.end)continue;
+    const key=o.productCode+'|'+o.store;let m=map.get(key);if(!m){m={sale:0,loss:0,inv:0,kinds:{}};map.set(key,m);}
+    const q=Math.abs(num(o.quantity));
+    if(o.category==='sale'||o.category==='production'||o.operationCode==='000135')m.sale+=q;else if(o.category==='loss'){m.loss+=q;const k=opKindOf(o);m.kinds[k]=(m.kinds[k]||0)+q;}
+    else if(o.operationCode===OP_INV_OUT)m.inv+=q;else if(o.operationCode===OP_INV_IN)m.inv-=q;}
+  return map;
+}
+function pxUnit(code){const u=typeof operationMeasureUnit==='function'?operationMeasureUnit({productCode:code}):'kg';return u==='un'?'un':u==='kg'?'kg':'';}
+function pxQty(v,u){return new Intl.NumberFormat('pt-BR',{maximumFractionDigits:u==='kg'?1:0}).format(num(v))+(u?' '+u:'');}
+/* por produto × loja: custo da planilha, custo real com perdas, margens e impacto */
+function pxReal(rows){
+  const range=pxOpsRange(),map=range?pxLossMap(range):new Map(),t=priceTarget(),items=[];
+  const tot={rev:0,gross:0,real:0,loss:0,inv:0,sobra:0,semExtrato:0,caem:0};
+  for(const r of rows){
+    const st=r.stats||priceStoreStats(r),code=r.product.codigo_produto,lojas=[];
+    let rev=0,gross=0,real=0,loss=0,inv=0,sobra=0,q=0,lossQ=0,saleQ=0,com=false;
+    for(const s of st.per){if(!(s.c>0&&s.p>0)||priceMargin(s.c,s.p)<-1)continue;
+      const m=map.get(code+'|'+s.store),ok=m&&m.sale>0,lr=ok?Math.min(1,m.loss/m.sale):0,ir=ok?Math.max(-1,Math.min(1,m.inv/m.sale)):0;
+      if(ok){com=true;lossQ+=m.loss;saleQ+=m.sale;}
+      const cr=s.c*(1+lr+Math.max(0,ir));
+      rev+=s.q*s.p;gross+=s.q*(s.p-s.c);real+=s.q*(s.p-cr);loss+=s.q*s.c*lr;inv+=s.q*s.c*Math.max(0,ir);sobra+=s.q*s.c*Math.max(0,-ir);q+=s.q;
+      lojas.push({store:s.store,c:s.c,cr,p:s.p,q:s.q,lr,ir,m:priceMargin(s.c,s.p),mr:(s.p-cr)/s.p,pm:cr/(1-t),kinds:m?.kinds||{}});}
+    if(!lojas.length||rev<=0)continue;
+    if(!com)tot.semExtrato++;
+    const mp=gross/rev,mr=real/rev,cai=mp>=t&&mr<t;if(cai)tot.caem++;
+    tot.rev+=rev;tot.gross+=gross;tot.real+=real;tot.loss+=loss;tot.inv+=inv;tot.sobra+=sobra;
+    items.push({r,code,name:r.product.produto,fam:r.product.familia,rev,gross,real,mp,mr,loss,inv,sobra,impact:loss+inv,q,lr:saleQ>0?lossQ/saleQ:0,lojas,com,cai,unit:pxUnit(code)});
+  }
+  return{range,items,tot,t};
+}
+function pxRangeText(range){return range?`extrato de ${opShort(range.start)} a ${opShort(range.end)}${range.fit==='extrato'?' (últimos 90 dias do extrato: ele não cobre o período da planilha)':''}`:'';}
+function pxNeedOps(box){
+  if(app.operations?.length)return false;
+  if(typeof ensureOperations==='function'&&!pxOpsAsked){pxOpsAsked=true;ensureOperations().then(()=>{if(app.operations?.length)renderPrices();});}
+  box.insertAdjacentHTML('beforeend',`<div class="card op3-card"><div class="cardbody"><p class="op3-muted">${app.operationsLoading||pxOpsAsked?'Carregando o extrato de produtos (aba Operações)…':'Sem extrato de produtos importado. Importe o PDF do Alterdata na aba Operações para calcular as perdas.'}</p></div></div>`);
+  return true;
+}
+function pxRenderReal(box,rows){
+  if(pxNeedOps(box))return;
+  const{range,items,tot,t}=pxReal(rows),per=pxView.per==='mes'?'/mês':'no período';
+  const mp=tot.rev>0?tot.gross/tot.rev:null,mr=tot.rev>0?tot.real/tot.rev:null;
+  const list=items.filter(i=>i.impact>0.005).sort((a,b)=>b.impact-a.impact),shown=list.slice(0,pxView.realLimit);
+  const kinds=i=>{const k={};for(const l of i.lojas)for(const[n,v]of Object.entries(l.kinds))k[n]=(k[n]||0)+v;return Object.entries(k).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`${n} ${pxQty(v,i.unit)}`).join(' · ');};
+  const lojaTxt=i=>i.lojas.filter(l=>l.lr>0||l.ir>0).map(l=>`${STORE_SHORT[l.store]||STORES[l.store]} ${fmtPct(l.mr)}`).join(', ');
+  const pmTxt=i=>{const ps=i.lojas.filter(l=>l.mr<t).map(l=>l.pm);return ps.length?fmtCurrency(Math.max(...ps)):'—';};
+  box.insertAdjacentHTML('beforeend',`<div class="px-head"><div><b>Margem real: a perda da operação entra no custo</b><span class="op3-muted">planilha × ${esc(pxRangeText(range))} · perda e falta em kg sobre o que saiu (venda, produção e transferência), por produto e loja · sobra no inventário não reduz o custo</span></div>${pxPerToggle()}</div>
+  <div class="op3-kpis px-kpis">
+    ${opKpi('Margem da planilha',mp!=null?fmtPct(mp):'—',`meta ${fmtPct(t)} · sem perdas`)}
+    ${opKpi('Margem real',mr!=null?fmtPct(mr):'—',mp!=null?`${fmtPct(Math.abs(mp-mr)).replace('%',' p.p.')} a menos que a planilha`:'',''," px-hl")}
+    ${opKpi('Perda que vira custo',pxMoney(tot.loss),`${per} · limpeza, sangue, estragado`)}
+    ${opKpi('Falta no inventário',pxMoney(tot.inv),`${per} · sobra ${pxMoney(tot.sobra)} fica fora`)}
+    ${opKpi('Caem abaixo da meta',tot.caem,`só por causa da perda${tot.semExtrato?` · ${tot.semExtrato} sem extrato`:''}`,'',tot.caem?'alert':'')}
+  </div>
+  <div class="card op3-card"><div class="cardhead"><h2>Onde a perda come a margem</h2><span>${list.length} produto(s) com perda ou falta · ordenado pelo custo da perda e da falta ${per}</span></div><div class="cardbody">
+  ${shown.length?`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl px-real"><thead><tr><th>Produto</th><th class="num">Margem planilha → real</th><th>Perda e falta (sobre o que saiu)</th><th class="num">Preço para ${fmtPct(t)} com perda</th><th class="num">Perda + falta</th></tr></thead><tbody>${shown.map(i=>`<tr><td class="op3-name"><button type="button" class="op3-link" onclick="pxView.sim='${encodeURIComponent(i.code)}';pxSetTab('sim')" title="Abrir no simulador">${esc(i.name)}</button><small>${esc(i.code)} · ${esc(i.fam)}</small></td><td class="num"><b>${fmtPct(i.mp)}</b><small>→ <b class="${i.mr<t?'pr3-neg':''}">${fmtPct(i.mr)}</b>${i.cai?' <span class="px-flag" title="Na planilha está na meta; com a perda fica abaixo">abaixo da meta</span>':''}</small></td><td><span class="px-lr">${fmtPct(i.lr)} perda${i.inv>0?` · falta ${pxMoney(i.inv)}`:''}</span><small>${esc(kinds(i))}${lojaTxt(i)?` · real ${esc(lojaTxt(i))}`:''}</small></td><td class="num">${pmTxt(i)}</td><td class="num"><b>− ${pxMoney(i.impact)}</b><small>${per}</small></td></tr>`).join('')}</tbody></table></div>${list.length>pxView.realLimit?`<button class="btn sm op3-more" type="button" onclick="pxView.realLimit+=20;renderPrices()">Ver mais ${Math.min(20,list.length-pxView.realLimit)} de ${list.length}</button>`:''}`:'<p class="op3-muted">Nenhuma perda no extrato para os produtos filtrados. 👍</p>'}
+  </div></div>`);
+}
+const STORE_SHORT={'001':'Cor','002':'Crr','003':'Bin'};
+function pxPerToggle(){return`<div class="pk-row px-toggle" role="group" aria-label="Mostrar valores">${[['mes','Por mês'],['periodo','No período']].map(([k,l])=>`<button type="button" class="pk-chip${pxView.per===k?' on':''}" aria-pressed="${pxView.per===k}" onclick="pxView.per='${k}';renderPrices()">${l}</button>`).join('')}</div>`;}
+/* melhor mês de venda no extrato (para testar se o volume do empate é realista) */
+function pxBestMonth(code,stores){
+  const m={};for(const o of app.operations||[])if(o.productCode===code&&o.category==='sale'&&stores.includes(o.store)){const k=o.date.slice(0,7);m[k]=(m[k]||0)+Math.abs(num(o.quantity));}
+  const e=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];return e?{month:e[0],q:e[1]}:null;
+}
+function pxRenderSim(box,rows){
+  const R=pxReal(rows),cand=R.items.filter(i=>i.q>0).sort((a,b)=>b.rev-a.rev);
+  if(!cand.length){box.insertAdjacentHTML('beforeend','<div class="card op3-card"><div class="cardbody"><p class="op3-muted">Nenhum produto com venda e custo nos filtros.</p></div></div>');return;}
+  const code=decodeURIComponent(pxView.sim||''),it=cand.find(i=>i.code===code)||cand[0];pxView.sim=encodeURIComponent(it.code);
+  const lojas=it.lojas.filter(l=>pxView.simStore==='all'||l.store===pxView.simStore),L=lojas.length?lojas:it.lojas,Q=L.reduce((a,l)=>a+l.q,0)||1;
+  const P=L.reduce((a,l)=>a+l.q*l.p,0)/Q,C=L.reduce((a,l)=>a+l.q*l.c,0)/Q,CR=L.reduce((a,l)=>a+l.q*l.cr,0)/Q,real=pxView.simReal&&app.operations?.length,cu=real?CR:C;
+  const Qm=pxMes(Q),u=it.unit||'kg',t=R.t,P2=pxView.simPct?Math.round(P*(1+pxView.simPct/100)*100)/100:P,L0=Qm*(P-cu),u1=P2-cu;
+  const need=u1>0?L0/u1:null,sug=cu/(1-t),Lsug=Qm*(sug-cu),needKeep=P-cu>0?Lsug/(P-cu):null;
+  const best=app.operations?.length?pxBestMonth(it.code,L.map(l=>l.store)):null;
+  const real_=q=>!best||q==null?'':q<=Qm*1.0001?'<span class="px-ok">o volume de hoje já cobre</span>':q<=best.q?`<span class="px-ok">já vendeu ${pxQty(best.q,u)} em ${opMonthName(best.month)}</span>`:`<span class="px-bad">acima do melhor mês (${pxQty(best.q,u)} em ${opMonthName(best.month)})</span>`;
+  const mk=(p)=>cu>0?(p-cu)/cu:null,mg=p=>p>0?(p-cu)/p:null,dq=q=>q==null?'—':Math.abs(q-Qm)<Math.max(.05,Qm*.0005)?'igual a hoje':`${q>=Qm?'+':'−'} ${pxQty(Math.abs(q-Qm),u)} (${q>=Qm?'+':'−'}${fmtPct(Math.abs(q/Qm-1))})`;
+  const opts=cand.slice(0,150).map(i=>`<option value="${encodeURIComponent(i.code)}"${i===it?' selected':''}>${esc(i.name)}</option>`).join('');
+  const steps=[-10,-5,0,5,10].map(x=>({lab:x?`${x>0?'+':''}${x}%`:'Hoje',p:x?Math.round(P*(1+x/100)*100)/100:P})).concat(sug>P*1.001?[{lab:'Sugerido',p:Math.round(sug*100)/100}]:[]).sort((a,b)=>a.p-b.p);
+  box.insertAdjacentHTML('beforeend',`<div class="px-head"><div><b>Simulador preço × volume</b><span class="op3-muted">mesmo lucro em R$ com outro preço · volume da planilha convertido para mês · ${real?'custo com perdas do '+esc(pxRangeText(R.range)):'custo da planilha'}</span></div></div>
+  <div class="card op3-card px-sim"><div class="cardbody">
+    <div class="px-sim-ctl">
+      <label class="px-f"><span>Produto</span><select onchange="pxView.sim=this.value;pxView.simPct=0;renderPrices()">${opts}</select></label>
+      <div class="px-f"><span>Loja</span><div class="pk-row">${[['all','Todas'],...it.lojas.map(l=>[l.store,STORES[l.store]])].map(([k,l])=>`<button type="button" class="pk-chip${pxView.simStore===k?' on':''}" aria-pressed="${pxView.simStore===k}" onclick="pxView.simStore='${k}';renderPrices()">${esc(l)}</button>`).join('')}</div></div>
+      <label class="px-f px-chk"><input type="checkbox" ${pxView.simReal?'checked':''} ${app.operations?.length?'':'disabled'} onchange="pxView.simReal=this.checked;renderPrices()"><span>Custo com perdas (Operações)</span></label>
+    </div>
+    <div class="px-sim-grid">
+      <div class="px-sim-now"><span class="op3-kl">Hoje</span><strong>${fmtCurrency(P)}<small>/${u||'un'}</small></strong>
+        <dl><dt>Custo${real?' real':''}</dt><dd>${fmtCurrency(cu)}${real&&CR>C+.005?` <small>(planilha ${fmtCurrency(C)})</small>`:''}</dd><dt>Venda</dt><dd>${pxQty(Qm,u)}/mês</dd><dt>Lucro bruto</dt><dd>${fmtMoney(L0)}/mês</dd><dt>Margem · markup</dt><dd>${fmtPct(mg(P))} · ${fmtPct(mk(P))}</dd></dl></div>
+      <div class="px-sim-new"><label class="op3-kl" for="pxSimRange">Novo preço: <b>${fmtCurrency(P2)}</b> (${pxView.simPct>0?'+':''}${pxView.simPct}%)</label>
+        <input id="pxSimRange" type="range" min="-20" max="20" step="1" value="${pxView.simPct}" oninput="pxView.simPct=Number(this.value);renderPriceExec(pxLastRows);document.getElementById('pxSimRange')?.focus()">
+        <dl><dt>Margem · markup</dt><dd>${fmtPct(mg(P2))} · ${fmtPct(mk(P2))}</dd><dt>Para manter ${fmtMoney(L0)}/mês</dt><dd>${need==null?'<span class="px-bad">abaixo do custo: nenhum volume compensa</span>':`<b>${pxQty(need,u)}/mês</b> · ${dq(need)}`}</dd><dt></dt><dd>${real_(need)}</dd></dl>
+        <p class="px-note">${pxView.simPct<0&&need!=null?`Baixar ${fmtPct(-pxView.simPct/100)} só vale se as vendas subirem pelo menos ${fmtPct(need/Qm-1)}.`:pxView.simPct>0&&need!=null?`Subir ${fmtPct(pxView.simPct/100)} ainda dá o mesmo lucro mesmo que as vendas caiam até ${fmtPct(1-need/Qm)}.`:'Mexa no preço para ver quanto o volume precisa mudar.'}</p></div>
+      <div class="px-sim-keep"><span class="op3-kl">Manter o preço e compensar no volume</span>
+        ${mg(P)>=t?`<p>Já está na meta de ${fmtPct(t)} com ${real?'custo real':'custo da planilha'}. ✅</p>`:needKeep==null?'<p class="px-bad">Vende abaixo do custo: volume não resolve, é preciso subir o preço.</p>':`<p>No preço sugerido (${fmtCurrency(sug)}, margem ${fmtPct(t)}) o lucro seria <b>${fmtMoney(Lsug)}/mês</b>. Mantendo ${fmtCurrency(P)}, é preciso vender <b>${pxQty(needKeep,u)}/mês</b> · ${dq(needKeep)}.</p><p>${real_(needKeep)}</p><p class="px-note">A margem % continua ${fmtPct(mg(P))}: volume aumenta o lucro em R$, não a margem.</p>`}</div>
+    </div>
+    <div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl px-steps"><thead><tr><th>Cenário</th><th class="num">Preço</th><th class="num">Margem</th><th class="num">Markup</th><th class="num">Venda para o mesmo lucro</th><th class="num">Variação</th></tr></thead><tbody>${steps.map(s=>{const uu=s.p-cu,q=uu>0?L0/uu:null;return`<tr class="${s.lab==='Hoje'?'px-today':''}"><td>${s.lab}</td><td class="num">${fmtCurrency(s.p)}</td><td class="num ${mg(s.p)<t?'pr3-neg':''}">${fmtPct(mg(s.p))}</td><td class="num">${fmtPct(mk(s.p))}</td><td class="num">${q==null?'—':pxQty(q,u)+'/mês'}</td><td class="num">${s.lab==='Hoje'?'—':dq(q)}</td></tr>`;}).join('')}</tbody></table></div>
+  </div></div>`);
+}
+let pxLastRows=[];
+function renderPriceExec(rows){
+  const box=document.getElementById('priceExec');if(!box)return;pxLastRows=rows;
+  const tabs=`<div class="pk-row px-tabs" role="tablist" aria-label="Análise de preços">${Object.entries(PX_TABS).map(([k,l])=>`<button type="button" role="tab" class="pk-chip${pxView.tab===k?' on':''}" aria-selected="${pxView.tab===k}" onclick="pxSetTab('${k}')">${l}</button>`).join('')}</div>`;
+  if(pxView.tab==='exec'){pxRenderExec(box,rows);box.insertAdjacentHTML('afterbegin',tabs);return;}
+  box.innerHTML=tabs;
+  if(pxView.tab==='real')pxRenderReal(box,rows);else pxRenderSim(box,rows);
 }
