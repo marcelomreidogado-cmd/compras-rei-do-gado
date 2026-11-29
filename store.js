@@ -110,6 +110,7 @@ const NODE_APPLY={
   counts(v){app.counts=v||{};if(typeof renderCounts==='function')renderCounts();},
   countLists(v){app.countLists=v||{};if(typeof renderCounts==='function')renderCounts();},
   unitCatalog(v){app.unitCatalog=v||{};operationUnitCache.clear();},
+  salesBlocks(v){app.salesBlocks=v||{};if(typeof hsTouch==='function')hsTouch();},
   previousImport(v){app.previousImport=v&&Array.isArray(v.products)?v:null;},
   operationsMeta(v){const byId=v?.imports||{},imports=Object.entries(byId).map(([id,e])=>({id,...e})).sort((a,b)=>(b.importedAt||'').localeCompare(a.importedAt||''));app.operationsMeta={imports,importsById:byId,importedAt:v?.importedAt||'',importedBy:v?.importedBy||''};loadOperations().catch(error=>showToast('Não foi possível carregar as movimentações',firebaseErrorMessage(error),'error'));}
 };
@@ -143,7 +144,7 @@ async function saveCentralState(reason='update'){
   setSyncStatus('Salvando','busy');
   const core=coreFromState(app);
   if(reason==='import'){core.meta={...core.meta,importedBy:currentUser.email||'Usuário'};}
-  if(reason==='import'||reason==='import_restore'){await dbRef().update(cleanJson({core,previousImport:app.previousImport||null}));lastApplied.previousImport=JSON.stringify(cleanJson(app.previousImport||null));}
+  if(reason==='import'||reason==='import_restore'){await dbRef().update(cleanJson({core,previousImport:app.previousImport||null,...(typeof hsTakePending==='function'?hsTakePending():{})}));lastApplied.previousImport=JSON.stringify(cleanJson(app.previousImport||null));}
   else await dbRef('core').set(core);
   lastApplied.core=JSON.stringify(core);saveState();updateSourceBar();setSyncStatus('Sincronizado','ok');return true;
 }

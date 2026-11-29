@@ -1,0 +1,146 @@
+/* Histórico de vendas por período (v3.8, 29/11/2026).
+   A planilha COMPRAS do Alterdata traz o TOTAL vendido no período escolhido na hora de tirar o relatório,
+   sem a data de cada venda. Por isso cada importação vira um BLOCO com início e fim obrigatórios:
+     compras_gerencial_v3/salesBlocks/<início>_<fim> = {start,end,file,importedAt,importedBy,s:{<fbKey>:[001,002,003]},c:{…compras}}
+   Regras (nunca soma o mesmo dia duas vezes, nunca apaga sem avisar):
+     • mesmo período de novo → substitui aquele bloco;
+     • período que engloba blocos menores (ex.: a semana depois de importar os dias) → substitui os que ficam dentro;
+     • período que CRUZA um bloco (parte dentro, parte fora) → só grava se a pessoa escolher substituir o bloco antigo
+       (os dias dele fora do novo período ficam sem venda e aparecem como "falta importar"),
+       ou, se o novo cabe inteiro dentro de um bloco maior, só atualiza estoque, custo e preço;
+     • período antigo (termina antes do último) → entra no histórico sem mexer no estoque, custo e preço atuais.
+   As abas somam os blocos do período escolhido (Última importação, 7/30/90 dias, Tudo ou datas).
+   Bloco que entra só em parte no período é proporcional aos dias e aparece como estimado.
+   Estoque, custo e preço vêm sempre da importação mais recente (core.products). */
+const HS_VIEWS={last:'Última importação',d7:'7 dias',d30:'30 dias',d90:'90 dias',all:'Tudo',custom:'Escolher datas'};
+let hsView=(()=>{try{return{mode:'last',start:'',end:'',...JSON.parse(localStorage.getItem('rdg_analise_vendas')||'{}')};}catch(e){return{mode:'last',start:'',end:''};}})();
+let hsCache=null,hsPending=null;
+const hsDay=(d,o)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+o);return x.toISOString().slice(0,10);};
+const hsDays=(a,b)=>Math.round((new Date(b+'T12:00:00Z')-new Date(a+'T12:00:00Z'))/864e5)+1;
+const hsFmt=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+(d.slice(0,4)!==String(new Date().getFullYear())?'/'+d.slice(2,4):''):'—';
+const hsToday=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
+function hsBlocks(){return Object.entries(app.salesBlocks||{}).filter(([,b])=>b&&b.start&&b.end).map(([id,b])=>({id,...b})).sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end));}
+function hsActive(){return hsBlocks().length>0;}
+function hsLatest(){let m=null;for(const b of hsBlocks())if(!m||b.end>m.end||(b.end===m.end&&b.start>m.start))m=b;return m;}
+function hsTouch(){app.salesBlocksVersion=(app.salesBlocksVersion||0)+1;hsCache=null;}
+function hsRange(){
+  const bl=hsBlocks();if(!bl.length)return null;const last=hsLatest(),end=last.end,m=hsView.mode;
+  if(m==='last')return{start:last.start,end};
+  if(m==='all')return{start:bl[0].start,end};
+  if(m==='custom'&&hsView.start&&hsView.end&&hsView.start<=hsView.end)return{start:hsView.start,end:hsView.end};
+  const n={d7:7,d30:30,d90:90}[m]||30;return{start:hsDay(end,-(n-1)),end};
+}
+function hsAnalysis(){
+  const range=hsRange();if(!range)return null;
+  const key=JSON.stringify([range,app.salesBlocksVersion||0,Object.keys(app.salesBlocks||{}).length]);if(hsCache&&hsCache.key===key)return hsCache;
+  const sales=new Map(),purch=new Map(),covered=new Set(),partial=[],used=[];
+  const add=(map,obj,f)=>{for(const[k,v]of Object.entries(obj||{})){const t=map.get(k)||[0,0,0];(v||[]).forEach((x,i)=>{t[i]+=num(x)*f;});map.set(k,t);}};
+  for(const b of hsBlocks()){
+    const a=b.start>range.start?b.start:range.start,z=b.end<range.end?b.end:range.end;if(a>z)continue;
+    const f=hsDays(a,z)/hsDays(b.start,b.end);used.push(b);if(f<0.9999)partial.push({...b,inDays:hsDays(a,z),days:hsDays(b.start,b.end)});
+    for(let d=a;d<=z;d=hsDay(d,1))covered.add(d);
+    add(sales,b.s,f);add(purch,b.c,f);
+  }
+  const gaps=[];let g=null;for(let d=range.start;d<=range.end;d=hsDay(d,1)){if(!covered.has(d)){if(!g)g={start:d,end:d};else g.end=d;}else if(g){gaps.push(g);g=null;}}if(g)gaps.push(g);
+  hsCache={key,range,days:hsDays(range.start,range.end),covered:covered.size,gaps,partial,used,sales,purch};return hsCache;
+}
+/* venda e compra do período escolhido (sem histórico: o que veio na última planilha) */
+function hsSales(product,store){if(!hsActive())return num(product['venda_periodo_'+store]);const v=hsAnalysis().sales.get(fbKey(product.codigo_produto));return v?v[STORE_IDS.indexOf(store)]:0;}
+function hsPurchases(product,store){if(!hsActive())return num(product['compra_periodo_'+store]);const v=hsAnalysis().purch.get(fbKey(product.codigo_produto));return v?v[STORE_IDS.indexOf(store)]:0;}
+function hsPeriodDays(){const a=hsActive()&&hsAnalysis();return a?Math.max(1,a.covered):null;}
+function hsPeriodText(){const a=hsActive()&&hsAnalysis();if(a)return`${hsFmt(a.range.start)} a ${hsFmt(a.range.end)} (${a.covered} dia${a.covered>1?'s':''} com venda importada)`;return app.period?.start?`${formatDate(app.period.start)} a ${formatDate(app.period.end)} (${periodDays()} dias)`:`${periodDays()} dias`;}
+function hsSetView(mode,start,end){hsView={mode,start:start??hsView.start,end:end??hsView.end};if(mode==='custom'&&(!hsView.start||!hsView.end)){const r=hsRange();if(r){hsView.start=hsView.start||r.start;hsView.end=hsView.end||r.end;}}try{localStorage.setItem('rdg_analise_vendas',JSON.stringify(hsView));}catch(e){}hsCache=null;renderAll();}
+
+/* ---------- planejar uma importação ---------- */
+function hsPlan(start,end){
+  const conflicts=hsBlocks().filter(b=>b.start<=end&&b.end>=start),latest=hsLatest();
+  return{conflicts,same:conflicts.find(b=>b.start===start&&b.end===end)||null,
+    contained:conflicts.filter(b=>b.start>=start&&b.end<=end),cross:conflicts.filter(b=>!(b.start>=start&&b.end<=end)),
+    inside:conflicts.find(b=>b.start<=start&&b.end>=end&&!(b.start===start&&b.end===end))||null,
+    isLatest:!latest||end>=latest.end,next:latest?hsDay(latest.end,1):'',
+    trimmable:conflicts.filter(b=>!(b.start>=start&&b.end<=end)&&!(b.start<start&&b.end>end))};
+}
+function hsTrimRange(b,start,end){return b.start<start?{start:b.start,end:hsDay(start,-1)}:{start:hsDay(end,1),end:b.end};}
+function hsPlanText(start,end){
+  if(!start||!end)return{html:'<p class="hs-msg">Informe o período que você escolheu no Alterdata ao tirar o relatório.</p>',ok:false};
+  if(end<start)return{html:'<p class="hs-msg bad">A data final precisa ser igual ou depois da inicial.</p>',ok:false};
+  if(end>hsToday())return{html:'<p class="hs-msg bad">A data final não pode ser depois de hoje.</p>',ok:false};
+  const p=hsPlan(start,end),dias=hsDays(start,end),list=bs=>bs.map(b=>`<b>${hsFmt(b.start)} a ${hsFmt(b.end)}</b>`).join(', ');
+  let h=`<p class="hs-msg">Vendas de <b>${hsFmt(start)} a ${hsFmt(end)}</b> (${dias} dia${dias>1?'s':''}) entram no histórico${p.isLatest?' e o estoque, custo e preço passam a ser os deste relatório.':'. É um período antigo: o estoque, custo e preço atuais não mudam.'}</p>`;
+  if(p.same&&!p.cross.length)h+=`<p class="hs-msg warn">Este período já foi importado: a importação anterior dele é substituída (não soma).</p>`;
+  const menores=p.contained.filter(b=>b!==p.same);if(menores.length)h+=`<p class="hs-msg warn">Substitui ${menores.length} importação(ões) que ficam dentro deste período: ${list(menores)}.</p>`;
+  if(p.cross.length){
+    h+=`<p class="hs-msg bad">Cruza com ${list(p.cross)}. A planilha traz só o total do período, então os dias em comum contariam duas vezes.${p.next&&p.next<=end&&p.next>start?` Para não cruzar, tire o relatório a partir de <b>${hsFmt(p.next)}</b>.`:''}</p>
+    ${p.trimmable.length===p.cross.length?`<label class="hs-opt"><input type="radio" name="hsAction" value="trim"> <span><b>Recomendado:</b> encurtar ${list(p.cross)} para ${p.cross.map(b=>{const t=hsTrimRange(b,start,end);return`${hsFmt(t.start)}–${hsFmt(t.end)}`;}).join(', ')}, tirando a venda dos dias em comum na proporção dos dias (fica marcado como estimado)</span></label>`:''}
+    <label class="hs-opt"><input type="radio" name="hsAction" value="replace"> Substituir ${p.cross.length>1?'essas importações':'essa importação'} por esta <b class="hs-danger">— as vendas de ${p.cross.map(b=>{const t=hsTrimRange(b,start,end);return b.start<start&&b.end>end?`${hsFmt(b.start)}–${hsFmt(hsDay(start,-1))} e ${hsFmt(hsDay(end,1))}–${hsFmt(b.end)}`:`${hsFmt(t.start)}–${hsFmt(t.end)}`;}).join(', ')} saem do histórico</b></label>
+    ${p.inside?`<label class="hs-opt"><input type="radio" name="hsAction" value="snapshot"> Só atualizar estoque, custo e preço (as vendas destes dias já estão em ${list([p.inside])})</label>`:''}`;
+    return{html:h,ok:false,needChoice:true};
+  }
+  return{html:h,ok:true};
+}
+function hsAskPeriod(fileName){
+  return new Promise(resolve=>{
+    const latest=hsLatest(),start=latest?hsDay(latest.end,1):'',end=hsToday();
+    let modal=document.getElementById('hsModal');if(!modal){modal=document.createElement('div');modal.id='hsModal';modal.className='modalback';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');document.body.appendChild(modal);}
+    modal.innerHTML=`<div class="modal"><div class="modalhead"><h2>Período do relatório</h2></div><div class="modalbody">
+      <p>Qual período você escolheu no Alterdata ao tirar <b>${esc(fileName)}</b>? É obrigatório: é ele que diz de quais dias são as vendas.</p>
+      <div class="hs-dates"><label>Início <input type="date" id="hsStart" value="${start}" max="${end}"></label><label>Fim <input type="date" id="hsEnd" value="${end}" max="${end}"></label></div>
+      <div id="hsPlanBox" class="hs-plan"></div></div>
+      <div class="modalfoot"><button class="btn" id="hsCancel" type="button">Cancelar</button><button class="btn primary" id="hsOk" type="button">Continuar</button></div></div>`;
+    const $=id=>document.getElementById(id),upd=()=>{const t=hsPlanText($('hsStart').value,$('hsEnd').value);$('hsPlanBox').innerHTML=t.html;const chk=()=>{$('hsOk').disabled=!(t.ok||(t.needChoice&&modal.querySelector('input[name=hsAction]:checked')));};modal.querySelectorAll('input[name=hsAction]').forEach(r=>r.onchange=chk);chk();};
+    const finish=v=>{modal.classList.remove('open');resolve(v);};
+    $('hsStart').onchange=$('hsEnd').onchange=upd;$('hsStart').oninput=$('hsEnd').oninput=upd;
+    $('hsCancel').onclick=()=>finish(null);
+    $('hsOk').onclick=()=>{const s=$('hsStart').value,e=$('hsEnd').value,a=modal.querySelector('input[name=hsAction]:checked')?.value||'save';finish({start:s,end:e,action:a,...hsPlan(s,e)});};
+    upd();modal.classList.add('open');$('hsStart').focus();
+  });
+}
+/* monta o bloco a partir dos produtos importados e prepara a gravação (multi-caminho, junto com o core) */
+function hsBlockFrom(products,per,meta){
+  const r=v=>Math.round(num(v)*1000)/1000,blk={start:per.start,end:per.end,file:meta?.sourceFile||'',importedAt:meta?.importedAt||new Date().toISOString(),importedBy:(typeof currentUser!=='undefined'&&currentUser?.email)||meta?.importedBy||'',s:{},c:{}};
+  for(const p of products){const k=fbKey(p.codigo_produto),s=STORE_IDS.map(st=>r(p['venda_periodo_'+st])),c=STORE_IDS.map(st=>r(p['compra_periodo_'+st]));if(s.some(Boolean))blk.s[k]=s;if(c.some(Boolean))blk.c[k]=c;}
+  return blk;
+}
+function hsApply(per,products,meta){
+  app.salesBlocks=app.salesBlocks||{};const before={},upd={};
+  if(per.action!=='snapshot'){
+    const id=per.start+'_'+per.end,rm=[...per.contained,...(per.action==='replace'||per.action==='trim'?per.cross:[])];
+    if(per.action==='trim')for(const b of per.cross){const t=hsTrimRange(b,per.start,per.end),f=hsDays(t.start,t.end)/hsDays(b.start,b.end),nid=t.start+'_'+t.end,sc=o=>Object.fromEntries(Object.entries(o||{}).map(([k,v])=>[k,(v||[]).map(x=>Math.round(num(x)*f*1000)/1000)]));
+      const nb={...app.salesBlocks[b.id],start:t.start,end:t.end,s:sc(b.s),c:sc(b.c),est:`encurtada de ${hsFmt(b.start)}–${hsFmt(b.end)}`};if(!(nid in before))before[nid]=app.salesBlocks[nid]||null;app.salesBlocks[nid]=nb;upd['salesBlocks/'+nid]=nb;}
+    for(const b of rm)if(b.id!==id){if(!(b.id in before))before[b.id]=app.salesBlocks[b.id]||null;delete app.salesBlocks[b.id];upd['salesBlocks/'+b.id]=null;}
+    before[id]=app.salesBlocks[id]||null;app.salesBlocks[id]=hsBlockFrom(products,per,meta);upd['salesBlocks/'+id]=app.salesBlocks[id];
+  }
+  hsTouch();hsPending=upd;return before;
+}
+/* desfazer: volta cada bloco mexido para como estava; devolve o "antes" para poder refazer */
+function hsRestore(before){
+  if(!before)return null;app.salesBlocks=app.salesBlocks||{};const back={},upd={};
+  for(const[id,b]of Object.entries(before)){back[id]=app.salesBlocks[id]||null;if(b)app.salesBlocks[id]=b;else delete app.salesBlocks[id];upd['salesBlocks/'+id]=b||null;}
+  hsTouch();hsPending=upd;return back;
+}
+function hsTakePending(){const p=hsPending||{};hsPending=null;return p;}
+/* primeira vez: registrar o período da base que já está no sistema (sem importar de novo) */
+async function hsRegisterCurrent(){
+  const s=document.getElementById('hsRegStart')?.value,e=document.getElementById('hsRegEnd')?.value;
+  if(!s||!e||e<s)return showToast('Período inválido','Informe o início e o fim do relatório que está na base.','error');
+  const id=s+'_'+e,blk=hsBlockFrom(app.products,{start:s,end:e},app.meta);app.salesBlocks={...(app.salesBlocks||{}),[id]:blk};app.period={start:s,end:e};hsTouch();saveState();renderAll();
+  try{await dbRef('salesBlocks/'+id).set(cleanJson(blk));showToast('Período registrado',`Vendas de ${hsFmt(s)} a ${hsFmt(e)} guardadas no histórico.`);}catch(error){showToast('Registrado só neste computador',firebaseErrorMessage(error),'error');}
+}
+/* ---------- barra "Vendas analisadas" (Visão geral, Sugestão, Produtos, Produtos e preços, Complementos) ---------- */
+const HS_PAGES=['overview','purchase','products','prices','extras'];
+function hsBarHtml(){
+  if(!hsActive()){const p=app.period||{};return`<div class="hs-bar hs-empty"><span class="hs-lab">Vendas analisadas</span><span class="hs-info">A base atual ainda não tem o período registrado. Informe as datas do relatório que está carregado:</span>
+    <label class="hs-d">de <input type="date" id="hsRegStart" value="${esc(p.start||'')}"></label><label class="hs-d">a <input type="date" id="hsRegEnd" value="${esc(p.end||'')}"></label><button type="button" class="btn sm primary" onclick="hsRegisterCurrent()">Registrar período</button></div>`;}
+  const a=hsAnalysis(),last=hsLatest(),warn=[];
+  if(a.gaps.length)warn.push(`<span class="hs-w bad" title="Importe o relatório destes dias para completar">Falta importar: ${a.gaps.slice(0,3).map(g=>g.start===g.end?hsFmt(g.start):`${hsFmt(g.start)}–${hsFmt(g.end)}`).join(', ')}${a.gaps.length>3?` e mais ${a.gaps.length-3}`:''}</span>`);
+  const est=a.used.filter(b=>b.est);if(est.length)warn.push(`<span class="hs-w" title="Venda tirada na proporção dos dias quando uma importação nova cruzou com ela">Estimado: ${est.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} (${esc(b.est)})`).join(' · ')}</span>`);
+  if(a.partial.length)warn.push(`<span class="hs-w" title="A planilha não separa as vendas por dia: a parte que cai no período é proporcional aos dias">Estimado: ${a.partial.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} entra com ${b.inDays} de ${b.days} dias`).join(' · ')}</span>`);
+  return`<div class="hs-bar"><span class="hs-lab">Vendas analisadas</span><div class="pk-row">${Object.entries(HS_VIEWS).map(([k,l])=>`<button type="button" class="pk-chip${hsView.mode===k?' on':''}" aria-pressed="${hsView.mode===k}" onclick="hsSetView('${k}')">${l}</button>`).join('')}</div>
+    ${hsView.mode==='custom'?`<label class="hs-d">de <input type="date" value="${a.range.start}" onchange="hsSetView('custom',this.value,null)"></label><label class="hs-d">a <input type="date" value="${a.range.end}" onchange="hsSetView('custom',null,this.value)"></label>`:''}
+    <span class="hs-info"><b>${hsFmt(a.range.start)} a ${hsFmt(a.range.end)}</b> · ${a.covered} dia${a.covered>1?'s':''} com venda · ${a.used.length} importação(ões) · estoque, custo e preço de ${hsFmt(last.end)}</span>${warn.join('')}</div>`;
+}
+function renderHsBars(){
+  const html=hsBarHtml();
+  for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;let el=sec.querySelector(':scope>.hs-slot');if(!el){el=document.createElement('div');el.className='hs-slot';const head=sec.querySelector(':scope>.pagehead');if(head)head.after(el);else sec.prepend(el);}el.innerHTML=html;}
+}
+if(typeof module!=='undefined')module.exports={hsDay,hsDays};

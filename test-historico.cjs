@@ -1,0 +1,63 @@
+// Testa o histórico de vendas por período (historico.js) com dados FICTÍCIOS:
+// nunca soma o mesmo dia duas vezes, substitui o mesmo período, avisa quando cruza, desfazer volta como estava.
+const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict');
+const store = {};
+const ctx = vm.createContext({
+  app: { salesBlocks: {}, period: {}, products: [] }, STORE_IDS: ['001', '002', '003'], num: v => Number(v) || 0,
+  fbKey: c => 'p' + encodeURIComponent(String(c)).replace(/\./g, '%2E'), esc: String, formatDate: d => d, periodDays: () => 1,
+  localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } }, renderAll() {}, saveState() {}, showToast() {}
+});
+vm.runInContext(fs.readFileSync(__dirname + '/historico.js', 'utf8'), ctx);
+const run = c => vm.runInContext(c, ctx);
+const prod = (v) => ({ codigo_produto: '000221', venda_periodo_001: v, venda_periodo_002: 0, venda_periodo_003: 0, compra_periodo_001: 0 });
+const importar = (start, end, v, action = 'save') => { const per = { start, end, action, ...run(`hsPlan('${start}','${end}')`) }; ctx.__p = [prod(v)]; ctx.__per = per; return run('hsApply(__per,__p,{sourceFile:"x.xls"})'); };
+const ord = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+const venda = () => run(`hsSales(${JSON.stringify(prod(0))},'001')`);
+
+// 1. primeira importação: 7 dias
+importar('2026-11-01', '2026-11-07', 70);
+assert.equal(venda(), 70); assert.equal(run('hsPeriodDays()'), 7);
+// 2. mesmo período de novo: substitui, não soma
+importar('2026-11-01', '2026-11-07', 75);
+assert.equal(venda(), 75, 'reimportar o mesmo período substitui');
+assert.equal(Object.keys(ctx.app.salesBlocks).length, 1);
+// 3. semana seguinte: soma só quando o período escolhido pega as duas
+importar('2026-11-08', '2026-11-14', 140);
+assert.equal(venda(), 140, '"Última importação" mostra só a semana nova');
+run("hsSetView('all')"); assert.equal(venda(), 215, '"Tudo" soma as duas semanas sem repetir dia'); assert.equal(run('hsPeriodDays()'), 14);
+// 4. dias soltos e depois a semana que engloba os dias: a semana substitui os dias
+importar('2026-11-15', '2026-11-15', 20); importar('2026-11-16', '2026-11-16', 22);
+let p = run("hsPlan('2026-11-15','2026-11-21')"); assert.equal(p.contained.length, 2); assert.equal(p.cross.length, 0);
+importar('2026-11-15', '2026-11-21', 150); assert.equal(venda(), 215 + 150, 'a semana substituiu os dias 15 e 16');
+assert.equal(Object.keys(ctx.app.salesBlocks).length, 3);
+// 5. período que cruza: precisa de escolha; o texto sugere a data certa
+const t = run("hsPlanText('2026-11-20','2026-11-27')"); assert.equal(t.ok, false); assert.ok(t.needChoice); assert.ok(t.html.includes('22/11'), 'sugere começar no dia seguinte à última importação');
+// 6. período antigo (preencher histórico) não muda o estoque/preço atual
+p = run("hsPlan('2026-10-25','2026-10-31')"); assert.equal(p.isLatest, false); assert.equal(p.conflicts.length, 0);
+// 7. falta importar (buraco) aparece; período parcial é proporcional e marcado
+run("hsSetView('custom','2026-11-04','2026-11-10')"); const a = run('hsAnalysis()');
+assert.equal(Math.round(venda()), Math.round(75 * 4 / 7 + 140 * 3 / 7), 'blocos que entram em parte são proporcionais');
+assert.equal(a.partial.length, 2);
+delete ctx.app.salesBlocks['2026-11-08_2026-11-14']; run('hsTouch()'); run("hsSetView('all')");
+assert.equal(run('hsAnalysis()').gaps.length, 1, 'o buraco de 08 a 14/11 aparece como falta importar');
+// 8. substituir um bloco que cruza e depois desfazer: volta exatamente como estava
+ctx.app.salesBlocks['2026-11-08_2026-11-14'] = { start: '2026-11-08', end: '2026-11-14', s: { p000221: [140, 0, 0] } }; run('hsTouch()');
+const antes = ord(ctx.app.salesBlocks);
+const before = importar('2026-11-20', '2026-11-27', 80, 'replace');
+assert.ok(!ctx.app.salesBlocks['2026-11-15_2026-11-21'], 'o bloco que cruzava saiu (escolha da pessoa)');
+assert.equal(run('hsTakePending()')['salesBlocks/2026-11-15_2026-11-21'], null, 'a gravação apaga só aquele bloco');
+ctx.__b = before; run('hsRestore(__b)'); assert.equal(ord(ctx.app.salesBlocks), antes, 'desfazer devolve os blocos como estavam');
+// 9. só atualizar estoque/preço (período dentro de um bloco maior) não mexe nas vendas
+importar('2026-11-09', '2026-11-10', 999, 'snapshot'); assert.equal(ord(ctx.app.salesBlocks), antes);
+// 10. caso real: base grande 01/06–29/11 e depois a semana 23/11–30/11 → encurta a base para 01/06–22/11 (proporcional)
+for (const k of Object.keys(ctx.app.salesBlocks)) delete ctx.app.salesBlocks[k]; run('hsTouch()');
+importar('2026-06-01', '2026-11-29', 1820);
+p = run("hsPlan('2026-11-23','2026-11-30')"); assert.equal(p.trimmable.length, 1);
+assert.ok(run("hsPlanText('2026-11-23','2026-11-29')").html.includes('Recomendado'));
+const b10 = importar('2026-11-23', '2026-11-30', 80, 'trim');
+assert.ok(ctx.app.salesBlocks['2026-06-01_2026-11-22'], 'base encurtada até o dia anterior');
+assert.equal(ctx.app.salesBlocks['2026-06-01_2026-11-22'].s.p000221[0], 1750, '1820 × 175/182 dias');
+assert.ok(!ctx.app.salesBlocks['2026-06-01_2026-11-29']);
+run("hsSetView('all')"); assert.equal(Math.round(venda()), 1830, 'sem dia repetido: 1750 + 80'); assert.equal(run('hsAnalysis()').gaps.length, 0);
+ctx.__b = b10; run('hsRestore(__b)'); assert.ok(ctx.app.salesBlocks['2026-06-01_2026-11-29'] && !ctx.app.salesBlocks['2026-06-01_2026-11-22'], 'desfazer volta a base inteira');
+console.log('Histórico OK: encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');

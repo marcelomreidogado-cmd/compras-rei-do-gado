@@ -33,7 +33,7 @@ async function cycleProductUnit(encoded){
 /* ---------- análise por loja ---------- */
 function stockRow(product){
   const days=periodDays(),target=Number(app.settings.coverageDays)||7,unit=productMeasureUnit(product),stores={};let te=0,tv=0;
-  for(const s of STORE_IDS){const e=num(product['estoque_atual_'+s]),v=num(product['venda_periodo_'+s]),daily=v/days,cov=daily>0?Math.max(0,e)/daily:(e>0?Infinity:0);
+  for(const s of STORE_IDS){const e=num(product['estoque_atual_'+s]),v=hsSales(product,s),daily=v/days,cov=daily>0?Math.max(0,e)/daily:(e>0?Infinity:0);
     let status='ok';if(e<-.001)status=v>0?'negative':'review';else if(v>0&&e<=.001)status='rupture';else if(v<=0&&e>.001)status='slow';else if(v<=0&&e<=.001)status='none';else if(cov<Math.min(3,target))status='low';else if(cov>Math.max(30,target*3))status='excess';
     stores[s]={e,v,daily,cov,status};te+=e;tv+=v;}
   const totalDaily=tv/days,cov=totalDaily>0?Math.max(0,te)/totalDaily:(te>0?Infinity:0);
