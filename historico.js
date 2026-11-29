@@ -22,7 +22,7 @@ const hsToday=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneO
 function hsBlocks(){return Object.entries(app.salesBlocks||{}).filter(([,b])=>b&&b.start&&b.end).map(([id,b])=>({id,...b})).sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end));}
 function hsActive(){return hsBlocks().length>0;}
 function hsLatest(){let m=null;for(const b of hsBlocks())if(!m||b.end>m.end||(b.end===m.end&&b.start>m.start))m=b;return m;}
-function hsTouch(){app.salesBlocksVersion=(app.salesBlocksVersion||0)+1;hsCache=null;}
+function hsTouch(){app.salesBlocksVersion=(app.salesBlocksVersion||0)+1;hsCache=null;if(typeof hsSumCache!=='undefined')hsSumCache.clear();}
 function hsRange(){
   const bl=hsBlocks();if(!bl.length)return null;const last=hsLatest(),end=last.end,m=hsView.mode;
   if(m==='last')return{start:last.start,end};
@@ -30,9 +30,10 @@ function hsRange(){
   if(m==='custom'&&hsView.start&&hsView.end&&hsView.start<=hsView.end)return{start:hsView.start,end:hsView.end};
   const n={d7:7,d30:30,d90:90}[m]||30;return{start:hsDay(end,-(n-1)),end};
 }
-function hsAnalysis(){
-  const range=hsRange();if(!range)return null;
-  const key=JSON.stringify([range,app.salesBlocksVersion||0,Object.keys(app.salesBlocks||{}).length]);if(hsCache&&hsCache.key===key)return hsCache;
+const hsSumCache=new Map();
+/* soma os blocos de um intervalo qualquer (proporcional quando o bloco entra só em parte) */
+function hsSum(range){
+  const key=JSON.stringify([range.start,range.end,app.salesBlocksVersion||0,Object.keys(app.salesBlocks||{}).length]);if(hsSumCache.has(key))return hsSumCache.get(key);
   const sales=new Map(),purch=new Map(),covered=new Set(),partial=[],used=[];
   const add=(map,obj,f)=>{for(const[k,v]of Object.entries(obj||{})){const t=map.get(k)||[0,0,0];(v||[]).forEach((x,i)=>{t[i]+=num(x)*f;});map.set(k,t);}};
   for(const b of hsBlocks()){
@@ -42,8 +43,15 @@ function hsAnalysis(){
     add(sales,b.s,f);add(purch,b.c,f);
   }
   const gaps=[];let g=null;for(let d=range.start;d<=range.end;d=hsDay(d,1)){if(!covered.has(d)){if(!g)g={start:d,end:d};else g.end=d;}else if(g){gaps.push(g);g=null;}}if(g)gaps.push(g);
-  hsCache={key,range,days:hsDays(range.start,range.end),covered:covered.size,gaps,partial,used,sales,purch};return hsCache;
+  const r={key,range,days:hsDays(range.start,range.end),covered:covered.size,gaps,partial,used,sales,purch};
+  if(hsSumCache.size>40)hsSumCache.clear();hsSumCache.set(key,r);return r;
 }
+function hsAnalysis(){const range=hsRange();return range?hsSum(range):null;}
+/* período anterior do mesmo tamanho (para "semana contra semana anterior"); só quando está todo importado */
+function hsPrev(){const a=hsActive()&&hsAnalysis();if(!a)return null;const r={start:hsDay(a.range.start,-a.days),end:hsDay(a.range.start,-1)},p=hsSum(r);return p.covered===p.days?p:null;}
+/* últimos 7 dias do período (para a tendência da Sugestão de compras); só quando estão todos importados */
+function hsLast7(){const a=hsActive()&&hsAnalysis();if(!a||a.days<=7)return null;const r={start:hsDay(a.range.end,-6),end:a.range.end},p=hsSum(r);return p.covered===7?p:null;}
+function hsVal(sum,product,store){const v=sum?.sales.get(fbKey(product.codigo_produto));return v?v[STORE_IDS.indexOf(store)]:0;}
 /* venda e compra do período escolhido (sem histórico: o que veio na última planilha) */
 function hsSales(product,store){if(!hsActive())return num(product['venda_periodo_'+store]);const v=hsAnalysis().sales.get(fbKey(product.codigo_produto));return v?v[STORE_IDS.indexOf(store)]:0;}
 function hsPurchases(product,store){if(!hsActive())return num(product['compra_periodo_'+store]);const v=hsAnalysis().purch.get(fbKey(product.codigo_produto));return v?v[STORE_IDS.indexOf(store)]:0;}
@@ -132,6 +140,7 @@ function hsBarHtml(){
   if(!hsActive()){const p=app.period||{};return`<div class="hs-bar hs-empty"><span class="hs-lab">Vendas analisadas</span><span class="hs-info">A base atual ainda não tem o período registrado. Informe as datas do relatório que está carregado:</span>
     <label class="hs-d">de <input type="date" id="hsRegStart" value="${esc(p.start||'')}"></label><label class="hs-d">a <input type="date" id="hsRegEnd" value="${esc(p.end||'')}"></label><button type="button" class="btn sm primary" onclick="hsRegisterCurrent()">Registrar período</button></div>`;}
   const a=hsAnalysis(),last=hsLatest(),warn=[];
+  const late=hsDays(last.end,hsToday())-1;if(late>7)warn.push(`<span class="hs-w bad" title="A sugestão de compras usa a venda importada: importe o relatório dos dias que faltam">Última venda importada é de ${hsFmt(last.end)} (há ${late} dias)</span>`);
   if(a.gaps.length)warn.push(`<span class="hs-w bad" title="Importe o relatório destes dias para completar">Falta importar: ${a.gaps.slice(0,3).map(g=>g.start===g.end?hsFmt(g.start):`${hsFmt(g.start)}–${hsFmt(g.end)}`).join(', ')}${a.gaps.length>3?` e mais ${a.gaps.length-3}`:''}</span>`);
   const est=a.used.filter(b=>b.est);if(est.length)warn.push(`<span class="hs-w" title="Venda tirada na proporção dos dias quando uma importação nova cruzou com ela">Estimado: ${est.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} (${esc(b.est)})`).join(' · ')}</span>`);
   if(a.partial.length)warn.push(`<span class="hs-w" title="A planilha não separa as vendas por dia: a parte que cai no período é proporcional aos dias">Estimado: ${a.partial.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} entra com ${b.inDays} de ${b.days} dias`).join(' · ')}</span>`);

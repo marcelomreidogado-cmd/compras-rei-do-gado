@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.8.0-2026-11-29">
+<meta name="rdg-version" content="3.9.0-2026-11-29">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -384,6 +384,11 @@ td{font-size:13px}
 .hs-dates{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0}.hs-dates label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#667085}
 .hs-plan .hs-msg{margin:8px 0;font-size:13px;line-height:1.45}.hs-msg.warn{color:#b54708}.hs-msg.bad{color:#b42318}.hs-danger{color:#b42318}.hs-opt{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:8px 0;line-height:1.4}
 @media(max-width:820px){.hs-bar .pk-row{flex-wrap:nowrap;overflow-x:auto;width:100%}.hs-bar .pk-chip{flex:0 0 auto}.hs-lab{min-width:0}}
+
+/* v3.9: sugestão — itens só de produção e tendência */
+.nb-box{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.nb-box .family-chips{flex:0 1 auto}
+.nb-input{min-height:32px;border:1px solid #d0d5dd;border-radius:8px;padding:0 10px;font:inherit;min-width:220px;max-width:100%}.nb-trend{display:flex;align-items:center;gap:8px;font-size:13px;color:#344054}
+.st-trend{font-weight:700;white-space:nowrap}.st-trend.up{color:#1d4ed8}.st-trend.down{color:#7a2e0e}
 </style>
 </head>
 <body>
@@ -499,7 +504,8 @@ td{font-size:13px}
         <div class="field"><label for="coverageDays">Recebemos a cada (dias)</label><input id="coverageDays" type="number" min="1" max="90" step="1" value="7" title="De quantos em quantos dias chega a próxima entrega: a compra cobre esses dias de venda"></div>
         <div class="field"><label for="safetyDays">Estoque de segurança (dias)</label><input id="safetyDays" type="number" min="0" max="30" step="1" value="2" title="Dias extras de venda guardados como folga"></div>
         <div class="field"><span class="field-label" id="roundModeLabel">Arredondamento</span><div class="family-chips round-chips" id="roundModeBalloons" role="group" aria-labelledby="roundModeLabel"></div></div>
-        <div class="formula"><b>Regra:</b> venda média diária × (cobertura + segurança) − estoque atual. Antes da compra, o sistema aproveita excesso disponível em outra loja e sinaliza divergências para conferência. Itens vendidos por unidade são sempre arredondados para cima.</div>
+        <div class="field nb-box" id="noBuyBox"></div>
+        <div class="formula"><b>Regra:</b> venda média diária × (dias até a próxima entrega + segurança) − estoque atual. Com a tendência ligada, a venda diária é metade a média do período e metade a dos últimos 7 dias. Antes da compra, o sistema aproveita excesso disponível em outra loja e sinaliza divergências para conferência. Itens vendidos por unidade são sempre arredondados para cima.</div>
       </div>
     </details>
     <div class="picker-grid">
@@ -520,7 +526,7 @@ td{font-size:13px}
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.8.0 · 29/11/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.9.0 · 29/11/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -551,17 +557,18 @@ td{font-size:13px}
 <div class="toast" id="toast"><b id="toastTitle"></b><span id="toastText"></span></div>
 
 <script src="store.js?v=3.8.0"></script>
-<script src="historico.js?v=3.8.0"></script>
+<script src="historico.js?v=3.9.0"></script>
+<script src="sugestao.js?v=3.9.0"></script>
 <script src="extrato.js?v=3.3.0"></script>
 <script src="operacoes.js?v=3.5.0"></script>
-<script src="estoque.js?v=3.8.0"></script>
+<script src="estoque.js?v=3.9.0"></script>
 <script src="contagem.js?v=3.2.4"></script>
 <script src="precificacao.js?v=3.8.0"></script>
 <script src="prices.js?v=3.8.0"></script>
 <script src="product-notes.js?v=3.2.4"></script>
 <script>
 "use strict";
-const VERSION="3.8.0-2026-11-29";
+const VERSION="3.9.0-2026-11-29";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
@@ -745,13 +752,14 @@ function formatCoverage(value){return Number.isFinite(value)?`${fmtQty(value,1)}
 
 function calcPurchasePlan(){
   const coverage=Math.max(1,Number(app.settings.coverageDays)||7),safety=Math.max(0,Number(app.settings.safetyDays)||0),days=periodDays(),rows=[];
-  for(const product of visibleProducts()){const storeData={};for(const store of STORE_IDS){const stock=num(product[`estoque_atual_${store}`]),sales=hsSales(product,store),purchases=hsPurchases(product,store),cost=num(product[`custo_atual_${store}`]),daily=sales/days,target=daily*(coverage+safety),anomaly=sales<=.001&&stock<-.001,need=anomaly?0:Math.max(0,target-stock),surplus=anomaly?0:Math.max(0,stock-target);storeData[store]={store,stock,sales,purchases,cost,daily,target,need,surplus,anomaly,transferIn:0,transferOut:0,from:[],to:[]};}
+  const nb=typeof noBuySet==="function"?noBuySet():new Set();for(const product of visibleProducts()){if(nb.has(String(product.codigo_produto)))continue;const storeData={};for(const store of STORE_IDS){const stock=num(product[`estoque_atual_${store}`]),sales=hsSales(product,store),purchases=hsPurchases(product,store),cost=num(product[`custo_atual_${store}`]),pd=typeof purchaseDaily==="function"?purchaseDaily(product,store,sales,days):{daily:sales/days,trend:null},daily=pd.daily,trend=pd.trend,target=daily*(coverage+safety),anomaly=sales<=.001&&stock<-.001,need=anomaly?0:Math.max(0,target-stock),surplus=anomaly?0:Math.max(0,stock-target);storeData[store]={store,stock,sales,purchases,cost,daily,trend,target,need,surplus,anomaly,transferIn:0,transferOut:0,from:[],to:[]};}
     const deficits=STORE_IDS.map(store=>storeData[store]).filter(item=>item.need>.001).sort((a,b)=>b.need-a.need),surpluses=STORE_IDS.map(store=>storeData[store]).filter(item=>item.surplus>.001).sort((a,b)=>b.surplus-a.surplus);for(const deficit of deficits){for(const surplus of surpluses){const available=surplus.surplus-surplus.transferOut;if(available<=.001||deficit.transferIn>=deficit.need-.001)continue;const amount=Math.min(available,deficit.need-deficit.transferIn);deficit.transferIn+=amount;surplus.transferOut+=amount;deficit.from.push({store:surplus.store,amount});surplus.to.push({store:deficit.store,amount});}}
-    for(const store of STORE_IDS){const item=storeData[store],external=Math.max(0,item.need-item.transferIn),unit=productUnit(product),rounded=app.settings.roundMode==="integer"||unit==="un"?Math.ceil(external-1e-9):Math.round(external*1000)/1000;let priority="ok",reason="Estoque suficiente";if(item.anomaly){priority="review";reason="Estoque negativo sem venda: conferir contagem antes de comprar";}else if(rounded>.001&&item.stock<-.001){priority="critical";reason="Estoque negativo e demanda no período";}else if(rounded>.001&&item.stock<=.001){priority="critical";reason="Sem estoque para sustentar a demanda";}else if(rounded>.001&&item.daily>0&&Math.max(0,item.stock)/item.daily<2){priority="critical";reason="Cobertura inferior a 2 dias";}else if(rounded>.001){priority="attention";reason="Cobertura abaixo da meta";}else if(item.daily===0&&item.stock>0){priority="slow";reason="Estoque sem venda no período";}if(item.purchases<=.001&&rounded>.001)reason+=" · sem compra registrada no período";const transfer=item.from.length?`Receber ${item.from.map(move=>`${fmtUnitQty(move.amount,productUnit(product))} de ${STORES[move.store]}`).join(" + ")}`:item.to.length?`Enviar ${item.to.map(move=>`${fmtUnitQty(move.amount,productUnit(product))} para ${STORES[move.store]}`).join(" + ")}`:"—";rows.push({product,store,...item,unit,external:rounded,costTotal:rounded*item.cost,priority,reason,transfer});}
+    for(const store of STORE_IDS){const item=storeData[store],external=Math.max(0,item.need-item.transferIn),unit=productUnit(product),rounded=app.settings.roundMode==="integer"||unit==="un"?Math.ceil(external-1e-9):Math.round(external*1000)/1000;let priority="ok",reason="Estoque suficiente";if(item.anomaly){priority="review";reason="Estoque negativo sem venda: conferir contagem antes de comprar";}else if(rounded>.001&&item.stock<-.001){priority="critical";reason="Estoque negativo e demanda no período";}else if(rounded>.001&&item.stock<=.001){priority="critical";reason="Sem estoque para sustentar a demanda";}else if(rounded>.001&&item.daily>0&&Math.max(0,item.stock)/item.daily<2){priority="critical";reason="Cobertura inferior a 2 dias";}else if(rounded>.001){priority="attention";reason="Cobertura abaixo da meta";}else if(item.daily===0&&item.stock>0){priority="slow";reason="Estoque sem venda no período";}if(item.trend!=null&&rounded>.001)reason+=` · venda dos últimos 7 dias ${item.trend>0?"▲":"▼"} ${fmtPct(Math.abs(item.trend))}`;if(item.purchases<=.001&&rounded>.001)reason+=" · sem compra registrada no período";const transfer=item.from.length?`Receber ${item.from.map(move=>`${fmtUnitQty(move.amount,productUnit(product))} de ${STORES[move.store]}`).join(" + ")}`:item.to.length?`Enviar ${item.to.map(move=>`${fmtUnitQty(move.amount,productUnit(product))} para ${STORES[move.store]}`).join(" + ")}`:"—";rows.push({product,store,...item,unit,external:rounded,costTotal:rounded*item.cost,priority,reason,transfer});}
   }
   return rows;
 }
 function renderPurchase(){
+  if(typeof renderNoBuy==="function")renderNoBuy();
   app.settings.coverageDays=Math.max(1,Number(document.getElementById("coverageDays").value)||7);app.settings.safetyDays=Math.max(0,Number(document.getElementById("safetyDays").value)||0);saveState();const query=norm(document.getElementById("purchaseSearch").value),showAll=document.getElementById("purchaseShowAll").checked;let rows=calcPurchasePlan().filter(row=>(!query||norm(row.product.produto).includes(query)||norm(row.product.codigo_produto).includes(query))&&(selectedPurchaseFamilies.size===0||selectedPurchaseFamilies.has(row.product.familia))&&(selectedPurchaseStores.size===0||selectedPurchaseStores.has(row.store))&&(showAll||row.external>.001||row.anomaly));rows.sort((a,b)=>statusWeight(a.priority)-statusWeight(b.priority)||b.costTotal-a.costTotal||a.product.produto.localeCompare(b.product.produto,"pt-BR"));currentPurchaseRows=rows;
   const totals=rows.reduce((acc,row)=>{if(row.external>.001)acc.items++;if(row.priority==="critical")acc.urgent++;if(row.anomaly)acc.review++;acc.cost+=row.costTotal;if(row.unit==="un")acc.un+=row.external;else if(row.unit==="kg")acc.kg+=row.external;else acc.other+=row.external;acc.transfer+=row.transferIn;return acc;},{items:0,urgent:0,review:0,cost:0,kg:0,un:0,other:0,transfer:0});
   const volume=[totals.kg>.001?fmtUnitQty(totals.kg,"kg"):"",totals.un>.001?fmtUnitQty(totals.un,"un"):"",totals.other>.001?fmtQty(totals.other):""].filter(Boolean);const volumeSub=totals.other>.001?(volume.length>1?`+ ${volume.slice(1).join(" + ")} sem unidade na planilha`:"unidade não informada na planilha"):(volume.slice(1).join(" + ")||"kg e unidades separados");

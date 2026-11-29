@@ -60,4 +60,17 @@ assert.equal(ctx.app.salesBlocks['2026-06-01_2026-11-22'].s.p000221[0], 1750, '1
 assert.ok(!ctx.app.salesBlocks['2026-06-01_2026-11-29']);
 run("hsSetView('all')"); assert.equal(Math.round(venda()), 1830, 'sem dia repetido: 1750 + 80'); assert.equal(run('hsAnalysis()').gaps.length, 0);
 ctx.__b = b10; run('hsRestore(__b)'); assert.ok(ctx.app.salesBlocks['2026-06-01_2026-11-29'] && !ctx.app.salesBlocks['2026-06-01_2026-11-22'], 'desfazer volta a base inteira');
-console.log('Histórico OK: encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
+// 11. Sugestão (sugestao.js): tendência dos últimos 7 dias e itens só de produção
+Object.assign(ctx, { saveState() {}, renderPurchase() {}, queueCentralSave() {}, norm: x => String(x).toLowerCase() });
+vm.runInContext(fs.readFileSync(__dirname + '/sugestao.js', 'utf8'), ctx);
+for (const k of Object.keys(ctx.app.salesBlocks)) delete ctx.app.salesBlocks[k]; run('hsTouch()');
+importar('2026-11-01', '2026-11-07', 70); importar('2026-11-08', '2026-11-14', 70); importar('2026-11-15', '2026-11-21', 140);
+run("hsSetView('all')"); ctx.app.settings = {};
+const pd = run(`purchaseDaily(${JSON.stringify(prod(0))},'001',${venda()},hsPeriodDays())`);
+assert.equal(Math.round(pd.daily * 100) / 100, Math.round((280 / 21 + 20) / 2 * 100) / 100, 'metade média do período, metade últimos 7 dias');
+assert.equal(Math.round(pd.trend * 100), 50, 'últimos 7 dias 50% acima da média');
+ctx.app.settings.trend = false; assert.equal(run(`purchaseDaily(${JSON.stringify(prod(0))},'001',280,21)`).daily, 280 / 21, 'tendência desligada = média do período');
+ctx.app.settings = {}; ctx.app.products = [{ codigo_produto: '001604', produto: 'BLEND BURGER DO REI HAMBURGUERIA' }, { codigo_produto: '1', produto: 'PICANHA' }];
+assert.deepEqual([...run('noBuySet()')], ['001604'], 'Blend burger fica fora da sugestão por padrão');
+run("noBuyToggle('001604',false)"); assert.equal(run('noBuySet()').size, 0, 'pode voltar para a sugestão');
+console.log('Histórico OK: tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
