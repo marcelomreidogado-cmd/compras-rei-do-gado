@@ -9,6 +9,8 @@ const state={version:"2.6.0",products,period:{start:"2026-10-15",end:"2026-11-14
 // Movimentações fictícias (formato v3 compacto) — out e nov/2026, 3 lojas.
 const tree={compras_gerencial_v2:{state},compras_gerencial_v3:{operations:{},operationProducts:{},operationNames:{},operationsMeta:{imports:{},importedAt:'2026-11-22T12:00:00Z',importedBy:'teste@reidogado.com.br'}}};
 const v3=tree.compras_gerencial_v3;
+// Histórico de vendas fictício (v3.8): duas importações sem cruzar, para a barra "Vendas analisadas".
+v3.salesBlocks={};for(const[id,f]of[['2026-10-15_2026-11-07',.75],['2026-11-08_2026-11-14',.25]]){const[start,end]=id.split('_'),b={start,end,file:'compras_ficticio.xls',importedAt:end+'T12:00:00Z',importedBy:'teste@reidogado.com.br',s:{},c:{}};for(const p of products){const k='p'+encodeURIComponent(p.codigo_produto);b.s[k]=['001','002','003'].map(st=>Math.round((p['venda_periodo_'+st]||0)*f*1000)/1000);b.c[k]=['001','002','003'].map(st=>Math.round((p['compra_periodo_'+st]||0)*f*1000)/1000);}v3.salesBlocks[id]=b;}
 for(const p of products){p.unidade=['BEBIDAS','HAMBURGUER','PAO DE ALHO','MOLHOS COM SAIDA'].includes(p.familia)?'UN':'KG';v3.operationProducts[p.codigo_produto]=p.produto;}
 for(const store of ['001','002','003'])for(const month of ['2026-10','2026-11']){const rows=[],last=month==='2026-11'?22:31;
  for(let day=1;day<=last;day+=1)for(const p of products){const kg=p.unidade==='KG',price=p['custo_atual_'+store]||20;

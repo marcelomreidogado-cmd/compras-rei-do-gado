@@ -1,7 +1,7 @@
 // Testa unidades (kg/un), arredondamento de itens por unidade e a análise de estoque por loja (estoque.js).
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync(__dirname+'/index.html','utf8');
-const ctx=vm.createContext({app:{settings:{coverageDays:7},unitCatalog:{},products:[]},STORE_IDS:['001','002','003'],STORES:{'001':'Coronel','002':'Correas','003':'Bingen'},Intl,document:{readyState:'complete',getElementById:()=>null}});
+const ctx=vm.createContext({hsSales:(p,s)=>Number(p['venda_periodo_'+s])||0,hsPurchases:(p,s)=>Number(p['compra_periodo_'+s])||0,app:{settings:{coverageDays:7},unitCatalog:{},products:[]},STORE_IDS:['001','002','003'],STORES:{'001':'Coronel','002':'Correas','003':'Bingen'},Intl,document:{readyState:'complete',getElementById:()=>null}});
 for(const name of ['norm','num','normalizeMeasureUnit','cleanProductCode'])vm.runInContext(html.match(new RegExp('function '+name+'\\([^\\n]+'))[0],ctx);
 vm.runInContext(fs.readFileSync(__dirname+'/estoque.js','utf8'),ctx);ctx.periodDays=()=>10;
 const u=(produto,familia='DIA A DIA',codigo_produto='1')=>vm.runInContext('productMeasureUnit',ctx)({produto,familia,codigo_produto});

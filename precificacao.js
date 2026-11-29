@@ -53,7 +53,7 @@ function pxRenderExec(box,rows){
   // margem por família (mix)
   const fams={};for(const i of items){const f=fams[i.fam]||(fams[i.fam]={rev:0,gross:0,gain:0});f.rev+=i.rev;f.gross+=i.gross;f.gain+=i.gain;}
   const famList=Object.entries(fams).sort((a,b)=>b[1].rev-a[1].rev);
-  const periodo=app.period?.start?`${formatDate(app.period.start)} a ${formatDate(app.period.end)} (${periodDays()} dias)`:`${periodDays()} dias`;
+  const periodo=typeof hsPeriodText==='function'?hsPeriodText():`${periodDays()} dias`;
   box.innerHTML=`<div class="px-head"><div><b>Visão executiva de preços</b><span class="op3-muted">vendas da planilha · ${esc(periodo)} · ganho estimado com o mesmo volume vendido</span></div>
   <div class="pk-row px-toggle" role="group" aria-label="Mostrar valores">${[['mes','Por mês'],['periodo','No período']].map(([k,l])=>`<button type="button" class="pk-chip${pxView.per===k?' on':''}" aria-pressed="${pxView.per===k}" onclick="pxView.per='${k}';renderPrices()">${l}</button>`).join('')}</div></div>
   <div class="op3-kpis px-kpis">
@@ -104,7 +104,7 @@ function pxSetTab(k){pxView.tab=k;renderPrices();}
 function pxOpsRange(){
   const ops=app.operations||[];if(!ops.length)return null;
   let min=ops[0].date,max=min;for(const o of ops){if(o.date<min)min=o.date;if(o.date>max)max=o.date;}
-  const s=app.period?.start,e=app.period?.end;
+  const hr=typeof hsRange==='function'&&hsActive()?hsRange():null,s=hr?.start||app.period?.start,e=hr?.end||app.period?.end;
   if(s&&e){const a=s>min?s:min,b=e<max?e:max;if(a<=b&&opDaysBetween(a,b)>=14)return{start:a,end:b,fit:'planilha'};}
   const a=opDay(max,-89);return{start:a<min?min:a,end:max,fit:'extrato'};
 }
