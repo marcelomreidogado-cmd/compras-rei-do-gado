@@ -20,6 +20,13 @@ const opDaysBetween=(a,b)=>Math.round((new Date(b+'T12:00:00Z')-new Date(a+'T12:
 const opMonthName=m=>['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][Number(m.slice(5,7))-1]+'/'+m.slice(2,4);
 const opShort=d=>d?d.slice(8,10)+'/'+d.slice(5,7):'—';
 
+/* ---------- meta de perda por loja (% das vendas), salva em app.settings.lossTargets ---------- */
+const OP_LOSS_TARGET_DEFAULT=2.5;
+function opLossTarget(store){const t=Number(app.settings?.lossTargets?.[store]);return t>0&&t<50?t/100:OP_LOSS_TARGET_DEFAULT/100;}
+/* Meta do conjunto = média das metas ponderada pelas vendas de cada loja no período. */
+function opLossTargetFor(rows){const stores=op3.store==='all'?STORE_IDS:[op3.store];let sale=0,acc=0;for(const s of stores){const v=opTotals(rows.filter(r=>r.store===s)).sale;sale+=v;acc+=v*opLossTarget(s);}return sale>0?acc/sale:opLossTarget(stores[0]);}
+function opSetLossTarget(store,value){const n=Number(String(value).replace(',','.'));if(!(n>0&&n<50))return showToast('Meta inválida','Use um número entre 0,1 e 49 (% das vendas).','error');app.settings.lossTargets={...(app.settings.lossTargets||{}),[store]:Math.round(n*100)/100};saveState();renderOperations();queueCentralSave('loss_target');showToast('Meta de perda salva',`${STORES[store]}: ${String(n).replace('.',',')}% das vendas`);}
+
 /* ---------- período ---------- */
 function opBounds(){const dates=app.operations.map(r=>r.date).sort();return{min:dates[0]||'',max:dates[dates.length-1]||''};}
 function opRange(){
@@ -67,6 +74,7 @@ function opInsights(rows,products,range){
   const imports=(app.operationsMeta?.imports||[]).filter(i=>i.end>=range.start&&i.start<=range.end);
   for(const i of imports.filter(i=>i.checkOk===false))out.push({level:'critical',icon:'⚠️',title:`Extrato de ${STORES[i.store]} não fechou com o resumo do PDF`,text:`${opShort(i.start)} a ${opShort(i.end)} · reimporte o PDF ou confira o relatório.`});
   for(const s of STORE_IDS){if(op3.store!=='all'&&op3.store!==s)continue;const dates=new Set(rows.filter(r=>r.store===s).map(r=>r.date));if(!dates.size&&app.operations.some(r=>r.store===s))out.push({level:'warning',icon:'📄',title:`${STORES[s]} sem movimentação no período`,text:'Falta importar o extrato desta loja para estas datas.'});}
+  for(const st of STORE_IDS){if(op3.store!=='all'&&op3.store!==st)continue;const t=opTotals(rows.filter(r=>r.store===st)),goal=opLossTarget(st);if(t.lossPct!=null&&t.lossPct>goal)out.push({level:t.lossPct>goal*1.3?'critical':'warning',icon:'🎯',title:`${STORES[st]}: perda de ${fmtPct(t.lossPct)} das vendas (meta ${fmtPct(goal)})`,text:`${fmtMoney(t.loss)} de perdas; ${fmtMoney(t.loss-t.sale*goal)} acima do que a meta permite no período.`});}
   const comp=products.filter(p=>p.loss.v>=50&&p.invIn.v>=50).sort((a,b)=>Math.min(b.loss.v,b.invIn.v)-Math.min(a.loss.v,a.invIn.v)).slice(0,4);
   for(const p of comp)out.push({level:'critical',icon:'🔁',code:p.code,title:`${p.name}: inventário devolvendo o que saiu como perda`,text:`${OP_KINDS.filter(k=>p.kinds[k]).map(k=>k+' '+money(p.kinds[k])).join(' · ')} e entrada no inventário ${money(p.invIn.v)}. Algum desses lançamentos pode estar a mais.`});
   const prodCodes=new Set(rows.filter(r=>['000042','000138','000058','000083','000131'].includes(r.operationCode)).map(r=>r.productCode));
@@ -98,7 +106,7 @@ function opChart(series){
   series.forEach((s,i)=>{const x=padL+step*i+(step-bw)/2;let up=0,down=0;
     for(const st of stores){const v=s.vals[st];if(!v)continue;const from=v>0?up:down,to=from+v;const y1=y(Math.max(from,to)),h=Math.max(1,Math.abs(y(from)-y(to))-2);svg+=`<rect x="${x}" y="${y1+(v>0?2:0)}" width="${bw}" height="${h}" rx="3" fill="${STORE_COLORS[st]}" data-tip="${esc(s.label+' · '+STORES[st]+': '+fmtCurrency(v))}"/>`;if(v>0)up=to;else down=to;}
     svg+=`<text x="${x+bw/2}" y="${y(Math.max(up,0))-6}" class="op3-val" text-anchor="middle">${fmtMoney(s.total).replace('R$','').trim()}</text><text x="${x+bw/2}" y="${H-padB+16}" class="op3-axis" text-anchor="middle">${esc(s.label)}</text>`;
-    if(s.pct!=null)svg+=`<text x="${x+bw/2}" y="${H-padB+29}" class="op3-pct" text-anchor="middle">${fmtPct(s.pct)}</text>`;
+    if(s.pct!=null){const goal=op3.metric==='loss'?opLossTargetFor(app.operations.filter(r=>r.date.startsWith(s.key.slice(0,7)))):null;svg+=`<text x="${x+bw/2}" y="${H-padB+29}" class="op3-pct${goal!=null&&s.pct>goal?' over':''}" text-anchor="middle">${goal!=null&&s.pct>goal?'▲ ':''}${fmtPct(s.pct)}</text>`;}
     svg+=`<rect x="${padL+step*i}" y="${padT}" width="${step}" height="${H-padT-padB}" fill="transparent" class="op3-hit" data-tip="${esc(s.label+' · total '+fmtCurrency(s.total)+(s.pct!=null?' · '+fmtPct(s.pct)+' das vendas':'')+'\n'+stores.map(st=>STORES[st]+': '+fmtCurrency(s.vals[st])).join('\n'))}"/>`;});
   svg+='</svg>';
   const legend=stores.length>1?`<div class="op3-legend">${stores.map(s=>`<span><i style="background:${STORE_COLORS[s]}"></i>${esc(STORES[s])}</span>`).join('')}${['loss','clean','blood','spoil'].includes(op3.metric)?'<span class="op3-muted">% = sobre as vendas</span>':''}</div>`:'';
@@ -151,9 +159,10 @@ function opInvTable(products,trend){
   return chips+`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl op3-rk"><thead><tr><th class="num op3-rank">#</th><th>Produto</th><th class="op3-divhead"><span>◀ Falta</span><span>Sobra ▶</span></th><th class="num">Saldo</th><th class="op3-months-h" title="▲ sobra · ▼ falta · vazio = sem acerto no mês">Últimos 6 meses<div>${mHead}</div></th><th>Lojas</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>${list.length>op3.invLimit?`<button class="btn sm op3-more" type="button" onclick="op3.invLimit+=20;renderOperations()">Ver mais ${Math.min(20,list.length-op3.invLimit)} de ${list.length}</button>`:''}`;
 }
 function opStoreTable(rows){
-  const cols=[['Vendas','sale'],['Compras','entry'],['Perdas e limpeza','loss'],['% perda','lossPct'],['Inv. saída','invOut'],['Inv. entrada','invIn'],['Saldo inv.','invNet'],['Transf. saída','transferOut'],['Transf. entrada','transferIn'],['Produção','production']];
-  const line=(name,t,cls='')=>`<tr class="${cls}"><td class="op3-name">${name}</td>${cols.map(([,k])=>`<td class="num">${k==='lossPct'?fmtPct(t[k]):k==='invNet'?`<span class="op3-net ${t[k]>0?'up':t[k]<0?'down':''}">${fmtMoney(t[k])}</span>`:fmtMoney(t[k])}</td>`).join('')}</tr>`;
-  return`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl"><thead><tr><th>Loja</th>${cols.map(([l])=>`<th class="num">${l}</th>`).join('')}</tr></thead><tbody>${STORE_IDS.map(s=>line(`<i class="op3-dot" style="background:${STORE_COLORS[s]}"></i>${esc(STORES[s])}`,opTotals(rows.filter(r=>r.store===s)))).join('')}${line('<b>Total</b>',opTotals(rows),'op3-total')}</tbody></table></div>`;
+  const cols=[['Vendas','sale'],['Compras','entry'],['Perdas e limpeza','loss'],['% perda','lossPct'],['Meta','meta'],['Inv. saída','invOut'],['Inv. entrada','invIn'],['Saldo inv.','invNet'],['Transf. saída','transferOut'],['Transf. entrada','transferIn'],['Produção','production']];
+  const pctCell=(t,meta)=>t.lossPct==null?'—':`<span class="op3-goal ${t.lossPct>meta?'over':'ok'}" title="Meta ${fmtPct(meta)}">${t.lossPct>meta?'▲':'✓'} ${fmtPct(t.lossPct)}</span>`;
+  const line=(name,t,store,cls='')=>{const meta=store?opLossTarget(store):opLossTargetFor(rows);return`<tr class="${cls}"><td class="op3-name">${name}</td>${cols.map(([,k])=>`<td class="num">${k==='lossPct'?pctCell(t,meta):k==='meta'?(store?`<label class="op3-meta"><input type="number" min="0.1" max="49" step="0.1" inputmode="decimal" value="${Math.round(meta*1000)/10}" aria-label="Meta de perda de ${esc(STORES[store])} (% das vendas)" onchange="opSetLossTarget('${store}',this.value)"> %</label>`:`<span class="op3-muted" title="Média das metas, ponderada pelas vendas">${fmtPct(meta)}</span>`):k==='invNet'?`<span class="op3-inv ${t[k]>0?'in':t[k]<0?'out':''}">${fmtMoney(t[k])}</span>`:fmtMoney(t[k])}</td>`).join('')}</tr>`;};
+  return`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl"><thead><tr><th>Loja</th>${cols.map(([l,k])=>`<th class="num"${k==='meta'?' title="Meta de perda: % máximo das vendas. Clique no número para mudar."':''}>${l}</th>`).join('')}</tr></thead><tbody>${STORE_IDS.map(s=>line(`<i class="op3-dot" style="background:${STORE_COLORS[s]}"></i>${esc(STORES[s])}`,opTotals(rows.filter(r=>r.store===s)),s)).join('')}${line('<b>Total</b>',opTotals(rows),'','op3-total')}</tbody></table></div><p class="op3-muted op3-metanote">Meta de perda = % máximo das vendas que pode virar perda/limpeza. Digite a meta de cada loja na coluna <b>Meta</b> (vale para todos os computadores). ▲ = acima da meta.</p>`;
 }
 
 /* ---------- render principal ---------- */
@@ -171,10 +180,10 @@ function renderOperations(){
   document.getElementById('op3RangeLabel').textContent=range.start?`${formatDate(range.start)} a ${formatDate(range.end)} · ${opDaysBetween(range.start,range.end)} dias`:'';
   if(!app.operations.length&&(app.operationsLoading||((app.operationsMeta?.imports||[]).length&&opsLoadedFor!==(app.operationsMeta?.importedAt||'')))){if(page.classList.contains('on'))ensureOperations();body.innerHTML=`<div class="card">${empty('Carregando movimentações…','Os meses de extrato estão sendo baixados da base central.')}</div>`;renderOpImports();return;}
   if(!app.operations.length){body.innerHTML=`<div class="card">${empty('Nenhuma movimentação na base','Importe o "Extrato de Produtos - Com Saldo e Resumo por Operação" do Alterdata (pode ter as 3 lojas no mesmo PDF).')}</div>`;renderOpImports();return;}
-  const trend=opTrend(range),rows=opRows(range),prev=opRows(opPrevRange(range)),t=opTotals(rows),p=opTotals(prev),products=opByProduct(rows),insights=opInsights(rows,products,range);
+  const trend=opTrend(range),rows=opRows(range),meta=opLossTargetFor(opRows(range,{ignoreQuery:true})),prev=opRows(opPrevRange(range)),t=opTotals(rows),p=opTotals(prev),products=opByProduct(rows),insights=opInsights(rows,products,range);
   const kq=k=>{const x=t.kindQty[k];return x?[x.kg?fmtQty(x.kg,1)+' kg':'',x.un?formatUnits(x.un)+' un':''].filter(Boolean).join(' · '):'';};
   const kpis=[
-    opKpi('Todas as perdas',fmtMoney(t.loss),`${t.lossPct!=null?fmtPct(t.lossPct)+' das vendas':'sem vendas no período'}`,opDelta(t.loss,p.loss),t.lossPct>.015?'alert':''),
+    opKpi('Todas as perdas',fmtMoney(t.loss),`${t.lossPct!=null?fmtPct(t.lossPct)+' das vendas':'sem vendas no período'} · meta ${fmtPct(meta)}`,opDelta(t.loss,p.loss),t.lossPct>meta?'alert':''),
     opKpi('🔪 Limpeza',fmtMoney(t.clean),[kq('Limpeza'),t.sale?fmtPct(t.clean/t.sale)+' das vendas':''].filter(Boolean).join(' · ')||'—',opDelta(t.clean,p.clean)),
     opKpi('🩸 Sangue/líquido',fmtMoney(t.blood),[kq('Sangue/líquido'),t.sale?fmtPct(t.blood/t.sale)+' das vendas':''].filter(Boolean).join(' · ')||'—',opDelta(t.blood,p.blood)),
     opKpi('🗑️ Estragado/perda',fmtMoney(t.spoil),[kq('Estragado/vencido'),kq('Perda na loja')].filter(Boolean).join(' · ')||'—',opDelta(t.spoil,p.spoil)),
@@ -188,9 +197,10 @@ function renderOperations(){
   body.innerHTML=`<div class="op3-kpis">${kpis}</div>
   <div class="op3-grid"><div class="card"><div class="cardhead"><h2>Evolução ${op3.evo==='month'?'mês a mês':'semana a semana'}</h2><div class="pk-row op3-inline">${evoChips}</div></div><div class="cardbody"><div class="pk-row op3-inline">${metricChips}</div>${opChart(opEvolution(range))}</div></div>
   <div class="card op3-side"><div class="cardhead"><h2>Pontos de atenção</h2><span>${insights.length} encontrado(s)</span></div><div class="cardbody">${insightHtml}</div></div></div>
+  <div class="card op3-card"><div class="cardhead"><h2>🏪 Resumo por loja e 🎯 metas de perda</h2><span>${formatDate(range.start)} a ${formatDate(range.end)}</span></div><div class="cardbody">${opStoreTable(opRows(range,{allStores:true}))}</div></div>
   <div class="card op3-card"><div class="cardhead"><h2>🧹 Mercadorias com mais perda</h2><span>composição por tipo · tendência de 6 meses · % sobre a venda do próprio item</span></div><div class="cardbody">${opLossTable(products,trend)}</div></div>
   <div class="card op3-card"><div class="cardhead"><h2>⚖️ Maiores acertos de inventário</h2><span>falta × sobra · em quantos meses se repete · ⚠ quando compensa uma perda</span></div><div class="cardbody">${opInvTable(products,trend)}</div></div>
-  <div class="card op3-card"><div class="cardhead"><h2>🏪 Resumo por loja</h2><span>${formatDate(range.start)} a ${formatDate(range.end)}</span></div><div class="cardbody">${opStoreTable(opRows(range,{allStores:true}))}</div></div>`;
+`;
   renderOpImports();
 }
 function renderOpImports(){
