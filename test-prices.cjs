@@ -7,7 +7,7 @@ const ctx=vm.createContext({hsSales:(p,s)=>Number(p['venda_periodo_'+s])||0,hsPu
 for(const name of ['priceMargin','buildPriceRow','priceCell'])vm.runInContext(source.match(new RegExp('function '+name+'[^\\n]+'))[0],ctx);
 vm.runInContext(fs.readFileSync(__dirname+'/precificacao.js','utf8'),ctx);vm.runInContext(fs.readFileSync(__dirname+'/prices.js','utf8'),ctx);
 assert.equal(vm.runInContext('priceMarkup(5,15)',ctx),2);assert.equal(vm.runInContext('priceMargin(5,15)',ctx),2/3);assert.equal(vm.runInContext('priceMargin(0,15)',ctx),null);
-vm.runInContext('renderPrices()',ctx);assert.ok(nodes.priceBody.innerHTML.includes('66.7%'));assert.ok(nodes.priceKpis.innerHTML.includes('66.7%'),'margem ponderada no topo');
+vm.runInContext('renderPrices()',ctx);assert.ok(nodes.priceBody.innerHTML.includes('66.7%'));assert.ok(nodes.priceExec.innerHTML.includes('66.7%'),'margem no painel de cima');assert.ok(!nodes.priceKpis.innerHTML.includes('Margem bruta'),'a faixa de filtros não repete a margem');assert.ok(nodes.priceKpis.innerHTML.includes('Abaixo do custo'));
 vm.runInContext("setPriceDiagnostic('cost')",ctx);assert.ok(nodes.priceBody.innerHTML.includes('Nenhum produto'));
 vm.runInContext("setPriceDiagnostic('cost')",ctx);assert.equal(vm.runInContext('priceDiagnostic',ctx),'all','clicar de novo limpa o filtro');
 product.custo_atual_002=7;vm.runInContext("setPriceDiagnostic('cost')",ctx);assert.ok(nodes.priceBody.innerHTML.includes('Teste'));assert.ok(nodes.priceInsights.innerHTML.includes('Custo acima da loja mais barata'));
