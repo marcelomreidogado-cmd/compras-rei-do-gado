@@ -38,6 +38,14 @@ const FOTOS = process.env.FOTOS; // opcional: pasta para salvar fotos de cada ab
       for (const nome of r.desalinhado) falhas.push(`${w}px · ${aba}: Estoque e Vendas da mesma loja com cores de fundo diferentes (${nome})`);
       if (r.linhaMax > LINHA_MAX) falhas.push(`${w}px · ${aba}: linha de tabela com ${r.linhaMax}px (máximo ${LINHA_MAX})`);
       if (FOTOS) { fs.mkdirSync(FOTOS, { recursive: true }); await p.screenshot({ path: path.join(FOTOS, `${aba}-${w}.png`) }); }
+      if (aba === 'prices') for (const sub of ['real', 'sim']) { // sub-abas de Produtos e preços (margem real e simulador)
+        await p.evaluate(k => { pxSetTab(k); document.getElementById('priceExec').scrollIntoView(); }, sub); await p.waitForTimeout(500);
+        const e = await p.evaluate(() => ({ estouro: document.documentElement.scrollWidth - document.documentElement.clientWidth, erro: !document.querySelector('#priceExec .px-tabs') }));
+        if (e.estouro > 1) falhas.push(`${w}px · prices/${sub}: a página passa ${e.estouro}px da largura da tela`);
+        if (e.erro) falhas.push(`${w}px · prices/${sub}: sub-aba não desenhou`);
+        if (FOTOS) await p.screenshot({ path: path.join(FOTOS, `prices-${sub}-${w}.png`) });
+        await p.evaluate(() => pxSetTab('exec'));
+      }
     }
     await p.close();
   }
