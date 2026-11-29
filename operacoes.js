@@ -1,11 +1,13 @@
 /* Aba Operações v3 (23/11/2026) — painel gerencial de perdas, limpeza e acertos de inventário.
    Dados: app.operations (expandido por store.js a partir de compras_gerencial_v3/operations). */
-const OP_LOSS_KIND={'000058':'Limpeza','000108':'Limpeza','000109':'Limpeza','000110':'Limpeza','000113':'Sangue/líquido','000126':'Sangue/líquido','000125':'Estragado/vencido','000044':'Estragado/vencido','000096':'Perda na loja'};
+const OP_LOSS_KIND={'000058':'Limpeza','000108':'Limpeza','000109':'Limpeza','000110':'Limpeza','000111':'Limpeza','000151':'Limpeza','000152':'Sangue/líquido','000076':'Sangue/líquido','000153':'Perda na loja','000113':'Sangue/líquido','000126':'Sangue/líquido','000125':'Estragado/vencido','000044':'Estragado/vencido','000096':'Perda na loja'};
 const OP_INV_IN='000097',OP_INV_OUT='000094';
 const OP_PERIODS={month:'Mês do último extrato',prev:'Mês anterior',d30:'Últimos 30 dias',all:'Tudo',custom:'Escolher datas'};
 let op3={period:'month',start:'',end:'',store:'all',query:'',evo:'week',metric:'loss',lossKind:'all',lossLimit:12,invLimit:12,product:''};
 const OP_KINDS=['Limpeza','Sangue/líquido','Estragado/vencido','Perda na loja'];
-const opKindOf=r=>OP_LOSS_KIND[r.operationCode]||'Perda na loja';
+/* Tipo da perda: pelo código conhecido; senão pelo nome da operação (desde nov/2026 a Alterdata usa
+   operações únicas — LIMPEZA, LIQUIDO, PERDA — para todos os produtos; o produto diz o que foi limpo). */
+const opKindOf=r=>OP_LOSS_KIND[r.operationCode]||(()=>{const n=norm(r.operation||'');return/limpeza/.test(n)?'Limpeza':/sangue|liquido/.test(n)?'Sangue/líquido':/estragad|vencid/.test(n)?'Estragado/vencido':'Perda na loja';})();
 
 /* utilitários usados também por outros módulos */
 function pcpMonday(date){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);}
@@ -139,6 +141,7 @@ function renderOperations(){
   document.getElementById('op3Stores').innerHTML=[['all','Todas'],...STORE_IDS.map(s=>[s,STORES[s]])].map(([k,l])=>`<button type="button" class="pk-chip${op3.store===k?' on':''}" aria-pressed="${op3.store===k}" onclick="opSetStore('${k}')">${k!=='all'?`<i class="op3-dot" style="background:${STORE_COLORS[k]}"></i>`:''}${esc(l)}</button>`).join('');
   const custom=document.getElementById('op3Custom');custom.classList.toggle('hide',op3.period!=='custom');if(range.start){document.getElementById('op3Start').value=range.start;document.getElementById('op3End').value=range.end;}
   document.getElementById('op3RangeLabel').textContent=range.start?`${formatDate(range.start)} a ${formatDate(range.end)} · ${opDaysBetween(range.start,range.end)} dias`:'';
+  if(!app.operations.length&&(app.operationsLoading||((app.operationsMeta?.imports||[]).length&&opsLoadedFor!==(app.operationsMeta?.importedAt||'')))){if(page.classList.contains('on'))ensureOperations();body.innerHTML=`<div class="card">${empty('Carregando movimentações…','Os meses de extrato estão sendo baixados da base central.')}</div>`;renderOpImports();return;}
   if(!app.operations.length){body.innerHTML=`<div class="card">${empty('Nenhuma movimentação na base','Importe o "Extrato de Produtos - Com Saldo e Resumo por Operação" do Alterdata (pode ter as 3 lojas no mesmo PDF).')}</div>`;renderOpImports();return;}
   const rows=opRows(range),prev=opRows(opPrevRange(range)),t=opTotals(rows),p=opTotals(prev),products=opByProduct(rows),insights=opInsights(rows,products,range);
   const kq=k=>{const x=t.kindQty[k];return x?[x.kg?fmtQty(x.kg,1)+' kg':'',x.un?formatUnits(x.un)+' un':''].filter(Boolean).join(' · '):'';};

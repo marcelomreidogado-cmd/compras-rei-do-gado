@@ -31,7 +31,7 @@ function parseExtratoPages(pages){
       const emp=t.match(/^Empresa\s+(\d{3})\b/);if(emp){store=['001','002','003'].includes(emp[1])?emp[1]:'';product=null;continue;}
       if(/^Resumo por operação$/.test(t)){inSummary=true;continue;}
       if(inSummary){
-        if(/Filtros Utilizados|Faixa de Valores|Tipo de Documento/.test(t)&&summaryLines)inSummary=false;
+        /* o resumo pode continuar na página seguinte (com cabeçalho no meio): segue até o fim do PDF */
         for(const it of line.items){const n=ptNumber(it.s);if(n==null||!/,/.test(it.s))continue;if(near(it,COL.sumQty,12)){summaryQty+=n;summaryLines++;}else if(near(it,COL.sumValue,12))summaryValue+=n;}
         continue;
       }

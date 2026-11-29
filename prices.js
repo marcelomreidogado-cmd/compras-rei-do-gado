@@ -50,6 +50,7 @@ function renderPricePriorities(rows){
 function openPriceProduct(encoded){
   const code=decodeURIComponent(encoded),product=app.products.find(p=>String(p.codigo_produto)===code);if(!product)return;
   const r=buildPriceRow(product),st=priceStoreStats(r),target=priceTarget(),unit=productUnit(product)||'';
+  if(!app.operations?.length&&typeof ensureOperations==='function')ensureOperations().then(()=>{if(app.operations?.length&&document.getElementById('op3Modal')?.classList.contains('open'))openPriceProduct(encoded);});
   const ops=(app.operations||[]).filter(o=>o.productCode===code),last=ops.map(o=>o.date).sort().pop()||'',month=last.slice(0,7),opsMonth=ops.filter(o=>o.date.startsWith(month));
   const sum=f=>opsMonth.filter(f).reduce((a,o)=>a+Math.abs(o.movementValue),0),loss=sum(o=>o.category==='loss'),invOut=sum(o=>o.operationCode==='000094'),invIn=sum(o=>o.operationCode==='000097');
   const modal=document.getElementById('op3Modal');

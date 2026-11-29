@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.2.4-2026-11-28">
+<meta name="rdg-version" content="3.3.0-2026-11-29">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -436,7 +436,7 @@ td{font-size:13px}
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.2.4 · 28/11/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.3.0 · 29/11/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -466,16 +466,16 @@ td{font-size:13px}
 <div class="modalback" id="op3Modal" role="dialog" aria-modal="true"><div class="modal op3-modal"></div></div>
 <div class="toast" id="toast"><b id="toastTitle"></b><span id="toastText"></span></div>
 
-<script src="store.js?v=3.2.4"></script>
-<script src="extrato.js?v=3.2.4"></script>
-<script src="operacoes.js?v=3.2.4"></script>
+<script src="store.js?v=3.3.0"></script>
+<script src="extrato.js?v=3.3.0"></script>
+<script src="operacoes.js?v=3.3.0"></script>
 <script src="estoque.js?v=3.2.4"></script>
 <script src="contagem.js?v=3.2.4"></script>
-<script src="prices.js?v=3.2.4"></script>
+<script src="prices.js?v=3.3.0"></script>
 <script src="product-notes.js?v=3.2.4"></script>
 <script>
 "use strict";
-const VERSION="3.2.4-2026-11-28";
+const VERSION="3.3.0-2026-11-29";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
@@ -711,7 +711,7 @@ const OPERATION_NAMES={
   "000003":"VENDA DE MERCADORIA","000006":"DEVOLUÇÃO DE MERCADORIA","000019":"VENDA PARA FUNCIONÁRIOS","000042":"PRODUÇÃO DE HAMBÚRGUER","000044":"PRODUTO VENCIDO","000058":"LIMPEZA CARNE PARA HAMBÚRGUER","000071":"ENTRADA SUBPRODUTO","000081":"PRODUÇÃO FRANGO - ENTRADA","000083":"SAÍDA BLEND BURGERS","000088":"GORDURA UTILIZADA","000094":"SAÍDA AJUSTE INVENTÁRIO","000096":"PERDA PRODUTO LOJA","000097":"ENTRADA AJUSTE INVENTÁRIO","000108":"LIMPEZA CARNE DIA A DIA","000109":"LIMPEZA CARNE CHURRASCO","000110":"LIMPEZA CORAÇÃO DE FRANGO","000113":"SAÍDA SANGUE CARNES","000115":"ACERTO SUBPRODUTO - SAÍDA","000116":"VENDA DE MERCADORIA","000120":"PRODUÇÃO FRANGO - SAÍDA","000125":"PRODUTO ESTRAGADO","000126":"SAÍDA LÍQUIDO FRANGO","000131":"SAÍDA ESTOQUE BURGER","000132":"SAÍDA PRODUTOS EVENTO","000134":"TRANSFERÊNCIA ENTRE LOJAS - ENTRADA","000135":"TRANSFERÊNCIA ENTRE LOJAS - SAÍDA","000137":"ACERTO SUBPRODUTO - SAÍDA","000138":"CARNE PARA HAMBÚRGUER","000140":"PRODUTO SEM NOTA","000141":"COMPRA FORA DO ESTADO","000142":"COMPRA FORA DO ESTADO","000143":"COMPRA DENTRO DO ESTADO","000144":"COMPRA DENTRO DO ESTADO"
 };
 const OPERATION_CATEGORIES={loss:{label:"Perdas e limpeza",icon:"🧹",color:"#b42318",css:"op-loss"},inventory:{label:"Ajustes de inventário",icon:"⚖️",color:"#6941c6",css:"op-inventory"},entry:{label:"Entradas e compras",icon:"📥",color:"#087a55",css:"op-entry"},transfer:{label:"Transferências",icon:"⇄",color:"#1849a9",css:"op-transfer"},production:{label:"Produção e subprodutos",icon:"⚙️",color:"#b54708",css:"op-production"},sale:{label:"Vendas",icon:"🧾",color:"#475467",css:"op-sale"},other:{label:"Outras",icon:"•••",color:"#344054",css:"op-other"}};
-function operationCategory(code,name=""){const n=norm(name),c=String(code||"");if(["000058","000096","000108","000109","000110","000113","000125","000126","000044"].includes(c)||/limpeza|sangue|liquido|estragado|vencido|perda/.test(n))return"loss";if(["000094","000097"].includes(c)||/ajusteinventario/.test(n))return"inventory";if(["000006","000140","000141","000142","000143","000144"].includes(c)||/compra|devolucao|produtosemnota/.test(n))return"entry";if(["000134","000135"].includes(c)||/transfer/.test(n))return"transfer";if(["000042","000071","000081","000083","000088","000115","000120","000131","000132","000137","000138"].includes(c)||/producao|subproduto|hamburguer|burger|evento|gordura/.test(n))return"production";if(["000003","000019","000116"].includes(c)||/venda/.test(n))return"sale";return"other";}
+function operationCategory(code,name=""){const n=norm(name),c=String(code||"");if(["000044","000058","000076","000096","000108","000109","000110","000111","000113","000125","000126","000151","000152","000153"].includes(c)||/limpeza|sangue|liquido|estragado|vencido|perda/.test(n))return"loss";if(["000094","000097"].includes(c)||/ajusteinventario/.test(n))return"inventory";if(["000006","000140","000141","000142","000143","000144"].includes(c)||/compra|devolucao|produtosemnota/.test(n))return"entry";if(["000134","000135"].includes(c)||/transfer/.test(n))return"transfer";if(["000042","000071","000080","000081","000083","000088","000115","000119","000120","000131","000132","000137","000138","000150","000154","000156","000158","000159","000160"].includes(c)||/producao|subproduto|hamburguer|burger|evento|gordura/.test(n))return"production";if(["000003","000019","000116"].includes(c)||/venda/.test(n))return"sale";return"other";}
 function operationBadge(category){const data=OPERATION_CATEGORIES[category]||OPERATION_CATEGORIES.other;return`<span class="op-badge ${data.css}">${data.icon} ${data.label}</span>`;}
 
 function navigate(page){document.querySelectorAll(".navbtn").forEach(button=>button.classList.toggle("on",button.dataset.page===page));document.querySelectorAll(".page").forEach(section=>section.classList.toggle("on",section.id===`page-${page}`));if(page==="overview")renderOverview();if(page==="products")renderProducts();if(page==="prices")renderPrices();if(page==="extras")renderExtras();if(page==="count")renderCounts();if(page==="operations")renderOperations();if(page==="purchase")renderPurchase();if(page==="families")renderFamilies();window.scrollTo({top:0,behavior:"smooth"});}
