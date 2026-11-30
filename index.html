@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.21.0-2026-11-30">
+<meta name="rdg-version" content="3.22.0-2026-11-30">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -476,6 +476,16 @@ td{font-size:13px}
 .st-table td.st-cell b.neg,.st-table td.st-cell.st-negative b,.st-table td.st-cell.st-review b{color:#b42318!important;background:#fef3f2;border-radius:6px;padding:0 4px;display:inline-block}
 .st-table td.st-total{border-left:2px solid #98a2b3!important}.st-table td.st-total b{color:#101828!important}
 .stname{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:color-mix(in srgb,var(--store) 72%,#101828)}.stname .sdot{width:8px;height:8px;border-radius:50%;background:var(--store);display:inline-block}
+
+/* v3.22: cores das lojas em todas as abas (aplicadas por storeColorize) */
+.sc-th{color:color-mix(in srgb,var(--store) 72%,#101828)!important;box-shadow:inset 0 3px 0 var(--store)}
+td.sc-td{color:color-mix(in srgb,var(--store) 72%,#101828)!important}td.sc-td b,td.sc-td strong{color:inherit!important}
+tr.sc-row>td{color:color-mix(in srgb,var(--store) 72%,#101828)}tr.sc-row>td:first-child{box-shadow:inset 3px 0 0 var(--store)}
+td.sc-td.sc-first,th.sc-th{border-left:2px solid color-mix(in srgb,var(--store) 45%,#fff)!important}
+.sc-name{color:color-mix(in srgb,var(--store) 72%,#101828)!important;font-weight:650}
+.store-summary-metrics b,.store-summary-metrics strong{color:color-mix(in srgb,var(--store) 72%,#101828)}.store-summary-metrics b.negative{color:#b42318}
+td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td .negative{color:#b42318!important}
+.family-store.c1{--store:#2563eb}.family-store.c2{--store:#9333ea}.family-store.c3{--store:#0d9488}.family-store b,.family-store strong{color:color-mix(in srgb,var(--store) 72%,#101828)!important}
 </style>
 </head>
 <body>
@@ -588,7 +598,7 @@ td{font-size:13px}
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.21.0 · 30/11/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.22.0 · 30/11/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -630,7 +640,7 @@ td{font-size:13px}
 <script src="product-notes.js?v=3.20.0"></script>
 <script>
 "use strict";
-const VERSION="3.21.0-2026-11-30";
+const VERSION="3.22.0-2026-11-30";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
@@ -905,8 +915,24 @@ function fbarRefresh(){
     const w=f.querySelectorAll('.hs-w').length,sum=f.querySelector('.fbar-sum'),html=esc(parts.join(' · ')||'Todos')+(w?` <span class="fbar-warn">⚠ ${w} aviso${w>1?'s':''}</span>`:'');if(sum&&sum.innerHTML!==html)sum.innerHTML=html;
   });
 }
-let fbarTimer=null;new MutationObserver(()=>{clearTimeout(fbarTimer);fbarTimer=setTimeout(fbarRefresh,60);}).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-pressed']});
+let fbarTimer=null;new MutationObserver(()=>{clearTimeout(fbarTimer);fbarTimer=setTimeout(()=>{fbarRefresh();if(typeof storeColorize==='function')storeColorize();},60);}).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','aria-pressed']});
 document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('.fbar'))fbarRefresh();});
+
+/* v3.22: cor da loja em TODAS as abas, sem depender de cada tela lembrar:
+   1) tabela com coluna de loja no cabeçalho (Coronel/Correas/Bingen, Cor./Crr./Bin. ou th.store-cN) → os números da coluna na cor da loja e linha da loja à esquerda;
+   2) célula/linha cujo texto é só o nome da loja → nome na cor da loja com bolinha.
+   Roda sozinho depois de qualquer desenho (mesmo MutationObserver do cartão de filtros). test-visual confere em todas as abas. */
+const SC_MAP=[[/\b(coronel|cor)\b/,'001'],[/\b(correas|crr)\b/,'002'],[/\b(bingen|bin)\b/,'003']];
+function scStoreOf(text){const t=String(text||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\./g,' ');for(const[re,id]of SC_MAP)if(re.test(t))return id;return null;}
+function storeColorize(root=document){
+  root.querySelectorAll('table:not(.st-table)').forEach(t=>{
+    const head=t.tHead;if(!head)return;const row=head.rows[head.rows.length-1];if(!row)return;const cols=[];let ci=0;
+    for(const th of row.cells){const span=th.colSpan||1;const m=/store-c([123])/.exec(th.className);const id=m?['001','002','003'][m[1]-1]:(th.textContent.trim().length<=24?scStoreOf(th.textContent):null);if(id){for(let k=0;k<span;k++)cols[ci+k]=id;if(!th.dataset.sc){th.dataset.sc=id;th.style.setProperty('--store',STORE_COLORS[id]);th.classList.add('sc-th');}}ci+=span;}
+    if(!cols.some(Boolean))return;
+    for(const tb of t.tBodies)for(const tr of tb.rows){let c=0;for(const td of tr.cells){const id=cols[c];if(id&&!td.dataset.sc){td.dataset.sc=id;td.style.setProperty('--store',STORE_COLORS[id]);td.classList.add('sc-td');if(cols[c-1]!==id)td.classList.add('sc-first');}c+=td.colSpan||1;}}
+  });
+  root.querySelectorAll('main td, main dt, .page td, .page dt').forEach(el=>{if(el.dataset.scn)return;const txt=el.textContent.trim();if(txt.length>14)return;const id=scStoreOf(txt);if(!id||!['coronel','correas','bingen'].includes(txt.toLowerCase().replace(/^\W+/,'')))return;el.dataset.scn=id;el.style.setProperty('--store',STORE_COLORS[id]);el.classList.add('sc-name');const tr=el.closest('tr');if(tr&&el===tr.cells[0]&&!tr.closest('thead')){tr.style.setProperty('--store',STORE_COLORS[id]);tr.classList.add('sc-row');}});
+}
 </script>
 </body>
 </html>
