@@ -58,7 +58,7 @@ function pxRenderExec(box,rows){
   <div class="pk-row px-toggle" role="group" aria-label="Mostrar valores">${[['mes','Por mês'],['periodo','No período']].map(([k,l])=>`<button type="button" class="pk-chip${pxView.per===k?' on':''}" aria-pressed="${pxView.per===k}" onclick="pxView.per='${k}';renderPrices()">${l}</button>`).join('')}</div></div>
   <div class="op3-kpis px-kpis">
     ${opKpi('Margem bruta',tot.margin!=null?fmtPct(tot.margin):'—',`meta ${fmtPct(meta)} · lucro ${pxMoney(tot.gross)} ${per}`,'',tot.margin!=null&&tot.margin<meta?'alert':'')}
-    ${opKpi('Ganho possível',`+ ${pxMoney(tot.gain)}`,`${per} · margem iria para ${lift!=null?fmtPct(lift):'—'}`,'',tot.gain>0?'warn':'')}
+    ${opKpi('Ganho possível',`+ ${pxMoney(tot.gain)}`,`${per} · margem iria para ${lift!=null?fmtPct(lift):'—'}`,'','')}
     ${opKpi('Venda abaixo do custo',pxMoney(tot.below),`${per} · ${tiers[0].n} produto(s) em P1`,'',tot.below>0?'alert':'')}
     ${opKpi('Custo acima da loja mais barata',pxMoney(tot.cost),`${per} · negociar ou comprar junto`)}
     ${opKpi('Produtos a ajustar',items.filter(i=>i.tier).length,`de ${items.length} com venda · ${tot.suspeitos.size} com cadastro suspeito`)}
