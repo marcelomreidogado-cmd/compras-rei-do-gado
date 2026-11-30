@@ -101,27 +101,53 @@ function shareCountWhatsApp(){const c=app.counts?.[countUi.id];if(!c)return;cons
   const text=`*Contagem ${STORES[c.store]} · ${formatDate(c.date)}*\nResponsável: ${c.responsible}\n${diffs.length?diffs.map(i=>{const d=countDiff(i);return`• ${i.name}: sistema ${unitQty(i.system,i.unit)} · contado ${unitQty(i.counted,i.unit)} (${d>0?'+':'−'}${unitQty(Math.abs(d),i.unit)} ${i.unit})`;}).join('\n'):'Sem diferenças ✓'}`;
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');}
 
-/* v3.12 (29/11/2026): exportar a contagem para o inventário do Alterdata Shop
-   (ajuda Alterdata "Importar estoque através de arquivo para gerar inventário"): uma linha por produto CONTADO,
-   <código do produto>|<quantidade>, sem cabeçalho, quantidade com 3 casas decimais sem vírgula (12,5 kg → 12500; 7 un → 7000),
-   fim de linha do Windows. No Shop: "Registro separado por" = |, "Qt. de linhas a ignorar" = 0, "Casas decimais da quantidade" = 3.
-   Produtos não contados não vão no arquivo. Um arquivo por contagem (uma loja). */
-const COUNT_TXT_DECIMALS=3;
-function countTxtLines(c){return countItems(c).filter(i=>i.counted!=null&&i.counted!==''&&Number.isFinite(num(i.counted))).map(i=>`${String(i.code).trim()}|${Math.round(Math.max(0,num(i.counted))*10**COUNT_TXT_DECIMALS)}`);}
+/* v3.12.1 (29/11/2026): exportar a contagem para o inventário do Alterdata Shop
+   (ajuda Alterdata "Importar estoque através de arquivo para gerar inventário"). A tela do Shop pede a POSIÇÃO de cada campo,
+   então o arquivo tem colunas FIXAS, iguais em toda linha e em todo arquivo (a instrução do funcionário nunca muda):
+     colunas 1 a 13  = código do produto, alinhado à esquerda e completado com espaços (o maior código, de barras, tem 13);
+     coluna 14       = espaço;
+     colunas 15 a 24 = quantidade contada com 3 casas decimais, sem vírgula, completada com zeros (12,5 kg → 0000012500; 7 un → 0000007000).
+   Sem cabeçalho, sem separador, fim de linha do Windows. Só produtos contados. Um arquivo por contagem (uma loja). */
+const COUNT_TXT={code:[1,13],qty:[15,24],dec:3};
+function countTxtLines(c){
+  const w=COUNT_TXT.code[1]-COUNT_TXT.code[0]+1,qw=COUNT_TXT.qty[1]-COUNT_TXT.qty[0]+1;
+  return countItems(c).filter(i=>i.counted!=null&&i.counted!==''&&Number.isFinite(num(i.counted))).map(i=>{
+    const code=String(i.code).trim();if(code.length>w)throw new Error(`Código ${code} tem mais de ${w} caracteres`);
+    return code.padEnd(w,' ')+' '+String(Math.round(Math.max(0,num(i.counted))*10**COUNT_TXT.dec)).padStart(qw,'0');});
+}
 function countTxt(c){const l=countTxtLines(c);return l.length?l.join('\r\n')+'\r\n':'';}
 function countTxtName(c){const loja=norm(STORES[c.store]||c.store||'loja').replace(/[^a-z0-9]+/g,'')||'loja';return`inventario_${loja}_${c.date||'contagem'}.txt`;}
 function exportCountTxt(){
-  const c=app.counts?.[countUi.id];if(!c)return;const txt=countTxt(c);
+  const c=app.counts?.[countUi.id];if(!c)return;let txt;try{txt=countTxt(c);}catch(e){return showToast('Não deu para gerar',e.message,'error');}
   if(!txt)return showToast('Nada para exportar','Nenhum produto foi contado ainda.','error');
   if(c.status!=='closed'&&!confirm('A contagem ainda está aberta. Gerar o arquivo mesmo assim? Só os produtos já contados vão no arquivo.'))return;
   const url=URL.createObjectURL(new Blob([txt],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download=countTxtName(c);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  showToast('Arquivo gerado',`${countTxtLines(c).length} produto(s) em ${countTxtName(c)}. No Shop: separado por |, 0 linhas a ignorar, 3 casas decimais.`);
+  showToast('Arquivo gerado',`${countTxtLines(c).length} produto(s) em ${countTxtName(c)}. No Shop: Código 1 a 13, Qt. Apurada 15 a 24, 3 casas decimais.`);
 }
-function countTxtHelp(c){const ex=countTxtLines(c).slice(0,2);return`<details class="ct-txt"><summary>Como importar no Alterdata Shop</summary><ol>
-  <li>Finalize a contagem e clique em <b>⬇ Arquivo para o Alterdata (TXT)</b>. Vai um arquivo por loja (${esc(countTxtName(c))}), só com os produtos contados.</li>
-  <li>No Shop da loja ${esc(STORES[c.store]||'')}, abra o <b>Inventário</b> e clique na seta (→) e depois no ícone de importar arquivo.</li>
-  <li>Em <b>Arquivos de importação dos dados do coletor</b>, escolha o arquivo.</li>
-  <li>Preencha: <b>Qt. de linhas a ignorar</b> = 0 · <b>Registro separado por</b> = <code>|</code> · <b>Casas decimais da quantidade</b> = 3.</li>
-  <li>Confira na tela do inventário se as quantidades batem com a contagem (ex.: ${ex.length?ex.map(l=>`<code>${esc(l)}</code>`).join(' e '):'<code>000221|12500</code>'} = ${ex.length?'as primeiras linhas':'12,5 kg'}) antes de salvar. Na primeira vez, teste com poucos itens.</li>
-  <li>Clique em salvar/importar e confirme <b>Sim</b> duas vezes.</li></ol>
-  <p>Produtos que não foram contados não vão no arquivo: confira no Shop se ele não zera os itens que ficaram de fora.</p></details>`;}
+function countTxtSteps(c){return[
+  `Na aba Contagem, abra a contagem da loja ${STORES[c.store]||''}, finalize e clique em "Arquivo para o Alterdata (TXT)". Salve o arquivo ${countTxtName(c)}.`,
+  'No Shop da loja, abra o Inventário, clique na seta (→) e depois no ícone de importar arquivo.',
+  'Em "Arquivos de importação dos dados do coletor", escolha o arquivo.',
+  'Qt. de linhas a ignorar: 0 (deixe vazio se não aceitar zero).',
+  'Casas decimais da quantidade: 3.',
+  'Registro separado por: deixe VAZIO.',
+  `Posição dos Campos — Código Principal: inicial ${COUNT_TXT.code[0]}, final ${COUNT_TXT.code[1]}. Qt.Apurada: inicial ${COUNT_TXT.qty[0]}, final ${COUNT_TXT.qty[1]}.`,
+  'Antes de salvar, confira na tela do inventário se as quantidades batem com a contagem (ex.: 12,500 kg e não 12.500).',
+  'Clique em salvar/importar e confirme "Sim" duas vezes.'];}
+function shareCountTxtSteps(){const c=app.counts?.[countUi.id];if(!c)return;window.open('https://wa.me/?text='+encodeURIComponent(`*Importar contagem no Alterdata · ${STORES[c.store]} · ${formatDate(c.date)}*\n`+countTxtSteps(c).map((t,i)=>`${i+1}. ${t}`).join('\n')),'_blank','noopener');}
+function countTxtHelp(c){
+  let ex=[];try{ex=countTxtLines(c).slice(0,2);}catch(e){}
+  const ruler='1234567890123456789012345';
+  return`<details class="ct-txt"><summary>Como importar no Alterdata Shop (o que preencher)</summary>
+  <table class="ct-txt-tab"><tbody>
+    <tr><th>Qt. de linhas a ignorar</th><td><b>0</b></td></tr>
+    <tr><th>Casas decimais da quantidade</th><td><b>3</b></td></tr>
+    <tr><th>Registro separado por</th><td><b>vazio</b></td></tr>
+    <tr><th>Código Principal</th><td>Posição inicial <b>${COUNT_TXT.code[0]}</b> · final <b>${COUNT_TXT.code[1]}</b></td></tr>
+    <tr><th>Qt.Apurada</th><td>Posição inicial <b>${COUNT_TXT.qty[0]}</b> · final <b>${COUNT_TXT.qty[1]}</b></td></tr>
+  </tbody></table>
+  <pre class="ct-txt-pre" aria-label="Exemplo do arquivo com a régua de colunas">${ruler}\n${esc((ex.length?ex:['000221        0000012500']).join('\n'))}</pre>
+  <p>Essas posições são sempre as mesmas, em qualquer loja e qualquer contagem. Só vão os produtos contados: na primeira vez, teste com 2 ou 3 itens e confira se o Shop não zera os que ficaram de fora.</p>
+  <ol>${countTxtSteps(c).map(t=>`<li>${esc(t)}</li>`).join('')}</ol>
+  <button class="btn sm" type="button" onclick="shareCountTxtSteps()">Enviar estas instruções no WhatsApp</button></details>`;
+}
