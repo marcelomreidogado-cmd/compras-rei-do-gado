@@ -211,7 +211,7 @@ function pxRenderSim(box,rows){
 let pxLastRows=[];
 function renderPriceExec(rows){
   const box=document.getElementById('priceExec');if(!box)return;pxLastRows=rows;
-  const tabs=`<div class="pk-row px-tabs" role="tablist" aria-label="Análise de preços">${Object.entries(PX_TABS).map(([k,l])=>`<button type="button" role="tab" class="pk-chip${pxView.tab===k?' on':''}" aria-selected="${pxView.tab===k}" onclick="pxSetTab('${k}')">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="px-tabs" role="tablist" aria-label="Análise de preços">${Object.entries(PX_TABS).map(([k,l])=>`<button type="button" role="tab" class="px-tab${pxView.tab===k?' on':''}" aria-selected="${pxView.tab===k}" onclick="pxSetTab('${k}')">${l}</button>`).join('')}</div>`;
   if(pxView.tab==='exec'){pxRenderExec(box,rows);box.insertAdjacentHTML('afterbegin',tabs);return;}
   box.innerHTML=tabs;
   if(pxView.tab==='real')pxRenderReal(box,rows);else{pxRenderSim(box,rows);pxSimList();}
