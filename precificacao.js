@@ -97,7 +97,8 @@ function renderPricePlan(rows){
      falta% = (falta − sobra no inventário) ÷ essas mesmas saídas, só quando positivo (sobra não barateia o custo)
      custo real = custo × (1 + perda% + falta%)   ·   margem real = (preço − custo real) ÷ preço
    Simulador: lucro igual com outro preço → kg necessários = lucro de hoje ÷ (preço novo − custo). Margem % não muda com volume. */
-Object.assign(pxView,{tab:'exec',realLimit:15,sim:'',simStore:'all',simPct:0,simReal:true});
+Object.assign(pxView,{tab:'exec',realLimit:15,sim:'',simStore:'all',simPct:0,simReal:true,simFam:'all',simQ:'',simLimit:12});
+let pxSimCand=[];
 let pxOpsAsked=false;
 const PX_TABS={exec:'Visão executiva',real:'Margem real (com perdas)',sim:'Simulador preço × volume'};
 function pxSetTab(k){pxView.tab=k;renderPrices();}
@@ -185,18 +186,18 @@ function pxRenderSim(box,rows){
   const best=app.operations?.length?pxBestMonth(it.code,L.map(l=>l.store)):null;
   const real_=q=>!best||q==null?'':q<=Qm*1.0001?'<span class="px-ok">o volume de hoje já cobre</span>':q<=best.q?`<span class="px-ok">já vendeu ${pxQty(best.q,u)} em ${opMonthName(best.month)}</span>`:`<span class="px-bad">acima do melhor mês (${pxQty(best.q,u)} em ${opMonthName(best.month)})</span>`;
   const mk=(p)=>cu>0?(p-cu)/cu:null,mg=p=>p>0?(p-cu)/p:null,dq=q=>q==null?'—':Math.abs(q-Qm)<Math.max(.05,Qm*.0005)?'igual a hoje':`${q>=Qm?'+':'−'} ${pxQty(Math.abs(q-Qm),u)} (${q>=Qm?'+':'−'}${fmtPct(Math.abs(q/Qm-1))})`;
-  const opts=cand.slice(0,150).map(i=>`<option value="${encodeURIComponent(i.code)}"${i===it?' selected':''}>${esc(i.name)}</option>`).join('');
   const steps=[-10,-5,0,5,10].map(x=>({lab:x?`${x>0?'+':''}${x}%`:'Hoje',p:x?Math.round(P*(1+x/100)*100)/100:P})).concat(sug>P*1.001?[{lab:'Sugerido',p:Math.round(sug*100)/100}]:[]).sort((a,b)=>a.p-b.p);
   box.insertAdjacentHTML('beforeend',`<div class="px-head"><div><b>Simulador preço × volume</b><span class="op3-muted">mesmo lucro em R$ com outro preço · volume da planilha convertido para mês · ${real?'custo com perdas do '+esc(pxRangeText(R.range)):'custo da planilha'}</span></div></div>
+  ${pxPickerHtml(cand,it)}
   <div class="card op3-card px-sim"><div class="cardbody">
+    <div class="px-sim-sel"><span class="op3-kl">Simulando</span><b>${esc(it.name)}</b><small>${esc(it.code)} · ${esc(it.fam)}</small></div>
     <div class="px-sim-ctl">
-      <label class="px-f"><span>Produto</span><select onchange="pxView.sim=this.value;pxView.simPct=0;renderPrices()">${opts}</select></label>
       <div class="px-f"><span>Loja</span><div class="pk-row">${[['all','Todas'],...it.lojas.map(l=>[l.store,STORES[l.store]])].map(([k,l])=>`<button type="button" class="pk-chip${pxView.simStore===k?' on':''}" aria-pressed="${pxView.simStore===k}" onclick="pxView.simStore='${k}';renderPrices()">${esc(l)}</button>`).join('')}</div></div>
       <label class="px-f px-chk"><input type="checkbox" ${pxView.simReal?'checked':''} ${app.operations?.length?'':'disabled'} onchange="pxView.simReal=this.checked;renderPrices()"><span>Custo com perdas (Operações)</span></label>
     </div>
     <div class="px-sim-grid">
       <div class="px-sim-now"><span class="op3-kl">Hoje</span><strong>${fmtCurrency(P)}<small>/${u||'un'}</small></strong>
-        <dl><dt>Custo${real?' real':''}</dt><dd>${fmtCurrency(cu)}${real&&CR>C+.005?` <small>(planilha ${fmtCurrency(C)})</small>`:''}</dd><dt>Venda</dt><dd>${pxQty(Qm,u)}/mês</dd><dt>Lucro bruto</dt><dd>${fmtMoney(L0)}/mês</dd><dt>Margem · markup</dt><dd>${fmtPct(mg(P))} · ${fmtPct(mk(P))}</dd></dl></div>
+        <dl><dt>Custo${real?' real':''}</dt><dd>${fmtCurrency(cu)}${real&&CR>C+.005?` <small>(planilha ${fmtCurrency(C)})</small>`:''}</dd><dt>Venda no período</dt><dd>${pxQty(Q,u)} <small>${esc(pxShortPeriod())}</small></dd><dt>Venda por mês</dt><dd>${pxQty(Qm,u)}/mês</dd><dt>Lucro bruto</dt><dd>${fmtMoney(L0)}/mês</dd><dt>Margem · markup</dt><dd>${fmtPct(mg(P))} · ${fmtPct(mk(P))}</dd></dl></div>
       <div class="px-sim-new"><label class="op3-kl" for="pxSimRange">Novo preço: <b>${fmtCurrency(P2)}</b> (${pxView.simPct>0?'+':''}${pxView.simPct}%)</label>
         <input id="pxSimRange" type="range" min="-20" max="20" step="1" value="${pxView.simPct}" oninput="pxView.simPct=Number(this.value);renderPriceExec(pxLastRows);document.getElementById('pxSimRange')?.focus()">
         <dl><dt>Margem · markup</dt><dd>${fmtPct(mg(P2))} · ${fmtPct(mk(P2))}</dd><dt>Para manter ${fmtMoney(L0)}/mês</dt><dd>${need==null?'<span class="px-bad">abaixo do custo: nenhum volume compensa</span>':`<b>${pxQty(need,u)}/mês</b> · ${dq(need)}`}</dd><dt></dt><dd>${real_(need)}</dd></dl>
@@ -213,5 +214,21 @@ function renderPriceExec(rows){
   const tabs=`<div class="pk-row px-tabs" role="tablist" aria-label="Análise de preços">${Object.entries(PX_TABS).map(([k,l])=>`<button type="button" role="tab" class="pk-chip${pxView.tab===k?' on':''}" aria-selected="${pxView.tab===k}" onclick="pxSetTab('${k}')">${l}</button>`).join('')}</div>`;
   if(pxView.tab==='exec'){pxRenderExec(box,rows);box.insertAdjacentHTML('afterbegin',tabs);return;}
   box.innerHTML=tabs;
-  if(pxView.tab==='real')pxRenderReal(box,rows);else pxRenderSim(box,rows);
+  if(pxView.tab==='real')pxRenderReal(box,rows);else{pxRenderSim(box,rows);pxSimList();}
 }
+
+/* v3.11: escolher o produto do simulador sem lista suspensa — família + busca pelo nome + lista com a venda atual */
+function pxPickerHtml(cand,it){
+  pxSimCand=cand;const fams=[...new Set(cand.map(i=>i.fam))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  return`<div class="card op3-card px-pick"><div class="cardbody">
+    <div class="px-pick-row"><span class="px-pl">Família</span><div class="pk-row">${[['all','Todas'],...fams.map(f=>[f,f])].map(([k,l])=>`<button type="button" class="pk-chip${pxView.simFam===k?' on':''}" aria-pressed="${pxView.simFam===k}" onclick="pxView.simFam=decodeURIComponent('${encodeURIComponent(k)}');pxView.simLimit=12;pxSimList()">${esc(l)}</button>`).join('')}</div></div>
+    <div class="px-pick-row"><span class="px-pl">Produto</span><div class="search px-psearch"><input type="search" id="pxSimQ" value="${esc(pxView.simQ)}" placeholder="Buscar pelo nome do produto…" aria-label="Buscar produto pelo nome" oninput="pxView.simQ=this.value;pxView.simLimit=12;pxSimList()"></div></div>
+    <div id="pxPList" class="px-plist"></div></div></div>`;
+}
+function pxSimList(){
+  const box=document.getElementById('pxPList');if(!box)return;const q=norm(pxView.simQ||''),sel=decodeURIComponent(pxView.sim||''),t=priceTarget();
+  if(document.querySelectorAll)document.querySelectorAll('.px-pick .pk-chip').forEach(b=>{const on=b.getAttribute('onclick').includes(`'${encodeURIComponent(pxView.simFam)}'`);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
+  const list=pxSimCand.filter(i=>(pxView.simFam==='all'||i.fam===pxView.simFam)&&(!q||norm(i.name).includes(q))),shown=list.slice(0,pxView.simLimit);
+  box.innerHTML=shown.length?`<div class="tablewrap op3-tw" tabindex="0" aria-label="Produtos (deslize para ver mais)"><table class="op3-tbl px-ptab"><thead><tr><th>Produto</th><th class="num">Venda no período</th><th class="num">Por mês</th><th class="num">Margem</th><th class="num">Margem real</th></tr></thead><tbody>${shown.map(i=>`<tr class="${i.code===sel?'on':''}"><td class="op3-name"><button type="button" class="op3-link" onclick="pxView.sim='${encodeURIComponent(i.code)}';pxView.simPct=0;renderPrices();document.querySelector('.px-sim')?.scrollIntoView({behavior:'smooth',block:'start'})">${esc(i.name)}</button>${pxView.simFam==='all'?`<small>${esc(i.fam)}</small>`:''}<small class="px-mob">${pxQty(i.q,i.unit)} no período · margem ${fmtPct(i.mp)}${i.com?` · real ${fmtPct(i.mr)}`:''}</small></td><td class="num">${pxQty(i.q,i.unit)}</td><td class="num">${pxQty(pxMes(i.q),i.unit)}</td><td class="num ${i.mp<t?'pr3-neg':''}">${fmtPct(i.mp)}</td><td class="num ${i.mr<t?'pr3-neg':''}">${i.com?fmtPct(i.mr):'—'}</td></tr>`).join('')}</tbody></table></div>${list.length>shown.length?`<button class="btn sm op3-more" type="button" onclick="pxView.simLimit+=20;pxSimList()">Ver mais ${Math.min(20,list.length-shown.length)} de ${list.length}</button>`:''}`:'<p class="op3-muted">Nenhum produto com esse nome nesta família.</p>';
+}
+function pxShortPeriod(){const a=typeof hsActive==='function'&&hsActive()&&hsAnalysis();if(a)return`${hsFmt(a.range.start)}–${hsFmt(a.range.end)}`;const p=app.period||{};return p.start?`${formatDate(p.start)}–${formatDate(p.end)}`:'';}
