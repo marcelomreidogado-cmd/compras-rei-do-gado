@@ -187,7 +187,7 @@ function renderOperations(){
     opKpi('Todas as perdas',fmtMoney(t.loss),`${t.lossPct!=null?fmtPct(t.lossPct)+' das vendas':'sem vendas no período'} · meta ${fmtPct(meta)}`,opDelta(t.loss,p.loss),t.lossPct>meta?'alert':''),
     opKpi('Limpeza',fmtMoney(t.clean),[kq('Limpeza'),t.sale?fmtPct(t.clean/t.sale)+' das vendas':''].filter(Boolean).join(' · ')||'—',opDelta(t.clean,p.clean)),
     opKpi('Sangue/líquido',fmtMoney(t.blood),[kq('Sangue/líquido'),t.sale?fmtPct(t.blood/t.sale)+' das vendas':''].filter(Boolean).join(' · ')||'—',opDelta(t.blood,p.blood)),
-    opKpi('Estragado/perda',fmtMoney(t.spoil),[kq('Estragado/vencido'),kq('Perda na loja')].filter(Boolean).join(' · ')||'—',opDelta(t.spoil,p.spoil)),
+    opKpi('Estragado/perda',fmtMoney(t.spoil),[kq('Estragado/vencido')&&'estragado '+kq('Estragado/vencido'),kq('Perda na loja')&&'na loja '+kq('Perda na loja')].filter(Boolean).join(' · ')||'—',opDelta(t.spoil,p.spoil)),
     opKpi('Saldo do inventário',`${t.invNet>=0?'+':'−'} ${fmtMoney(Math.abs(t.invNet))}`,`falta ${fmtMoney(t.invOut)} · sobra ${fmtMoney(t.invIn)}`,opDelta(t.invOut,p.invOut).replace('vs período anterior','na falta vs período anterior'),Math.abs(t.invNet)>Math.max(500,t.sale*.005)?'warn':'')
   ].join('');
   const metricChips=Object.entries(OP_METRICS).map(([k,l])=>`<button type="button" class="pk-chip${op3.metric===k?' on':''}" aria-pressed="${op3.metric===k}" onclick="op3.metric='${k}';renderOperations()">${l}</button>`).join('');

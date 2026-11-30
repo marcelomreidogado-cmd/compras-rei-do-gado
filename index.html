@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.17.0-2026-11-30">
+<meta name="rdg-version" content="3.18.0-2026-11-30">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -530,7 +530,7 @@ td{font-size:13px}
   </section>
 
   <section class="page" id="page-count">
-    <div class="pagehead"><div><h1>Contagem</h1><p>Monte a lista do dia, registre o que foi contado e veja a diferença para o estoque do sistema.</p></div></div>
+    <div class="pagehead"><div><h1>Contagem</h1><p>Monte a lista do dia, registre o que foi contado e veja a diferença para o estoque do sistema.</p></div><div class="pagehead-actions"><button class="btn primary" type="button" onclick="startNewCount()">＋ Nova contagem</button></div></div>
     <div id="countRoot"></div>
   </section>
 
@@ -571,7 +571,7 @@ td{font-size:13px}
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.17.0 · 30/11/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.18.0 · 30/11/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -605,15 +605,15 @@ td{font-size:13px}
 <script src="historico.js?v=3.15.0"></script>
 <script src="sugestao.js?v=3.9.0"></script>
 <script src="extrato.js?v=3.3.0"></script>
-<script src="operacoes.js?v=3.17.0"></script>
+<script src="operacoes.js?v=3.18.0"></script>
 <script src="estoque.js?v=3.17.0"></script>
-<script src="contagem.js?v=3.17.0"></script>
+<script src="contagem.js?v=3.18.0"></script>
 <script src="precificacao.js?v=3.17.0"></script>
 <script src="prices.js?v=3.17.0"></script>
 <script src="product-notes.js?v=3.2.4"></script>
 <script>
 "use strict";
-const VERSION="3.17.0-2026-11-30";
+const VERSION="3.18.0-2026-11-30";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
@@ -782,8 +782,9 @@ function renderOverview(){
   const noSale=all.filter(row=>row.m.sales<=.001&&row.m.stock>.001).reduce((sum,row)=>sum+row.m.stockValue,0);const negative=all.reduce((sum,row)=>sum+row.m.negativeStores,0);const best=families[0];document.getElementById("managerInsights").innerHTML=`<div class="alertrow"><div class="alertico" style="background:#e0eaff;color:#1849a9">1</div><div class="alerttxt"><b>Família de maior faturamento</b><span>${best?`${esc(best.family)} · ${fmtMoney(best.revenue)}`:"Sem dados"}</span></div></div><div class="alertrow"><div class="alertico" style="background:#fef0c7;color:#b54708">2</div><div class="alerttxt"><b>Capital em itens sem venda</b><span>${fmtMoney(noSale)} no período selecionado</span></div></div><div class="alertrow"><div class="alertico">3</div><div class="alerttxt"><b>Estoques negativos</b><span>${negative} ocorrências por loja exigem contagem ou ajuste</span></div></div><div class="alertrow"><div class="alertico" style="background:#d1fadf;color:#087a55">4</div><div class="alerttxt"><b>Classificação ABC</b><span>Produtos A concentram os primeiros 70% do faturamento de cada família</span></div></div>`;
 }
 /* v3.17: quantidades separadas por unidade — nunca somar kg com unidade sem dizer */
-function qtyMix(u){u=u||{};const kg=num(u.kg),un=num(u.un),p=[];if(Math.abs(kg)>.001||Math.abs(un)<=.001)p.push(fmtUnitQty(kg,'kg'));if(Math.abs(un)>.001)p.push(fmtUnitQty(un,'un'));return p.join(' + ');}
-function qtyMixHtml(u){u=u||{};const kg=num(u.kg),un=num(u.un);if(Math.abs(kg)<=.001&&Math.abs(un)>.001)return fmtUnitQty(un,'un');return fmtUnitQty(kg,'kg')+(Math.abs(un)>.001?`<span class="qun">+ ${fmtUnitQty(un,'un')}</span>`:'');}
+function bigKg(kg){return Math.abs(kg)>=100?new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}).format(kg)+' kg':fmtUnitQty(kg,'kg');}
+function qtyMix(u){u=u||{};const kg=num(u.kg),un=num(u.un),p=[];if(Math.abs(kg)>.001||Math.abs(un)<=.001)p.push(bigKg(kg));if(Math.abs(un)>.001)p.push(fmtUnitQty(un,'un'));return p.join(' + ');}
+function qtyMixHtml(u){u=u||{};const kg=num(u.kg),un=num(u.un);if(Math.abs(kg)<=.001&&Math.abs(un)>.001)return fmtUnitQty(un,'un');return bigKg(kg)+(Math.abs(un)>.001?`<span class="qun">+ ${fmtUnitQty(un,'un')}</span>`:'');}
 function unitKey(product){return productMeasureUnit(product)==='un'?'un':'kg';}
 function kpi(label,value,sub,kind=""){return `<div class="kpi ${kind}"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;}
 function empty(title,text){return `<div class="empty"><b>${title}</b>${text}</div>`;}
@@ -820,7 +821,7 @@ function renderPurchase(){
   document.getElementById("purchaseBody").innerHTML=rows.length?rows.map(row=>`<tr><td class="famcell" style="--family:${familyColor(row.product.familia)}"><div class="product" title="${esc(row.product.produto)}">${esc(row.product.produto)}</div><div class="code">${esc(row.product.codigo_produto)}</div></td><td>${familyBadge(row.product.familia)}</td><td><b>${STORES[row.store]}</b></td><td class="num"><b class="${row.external>.001?"pc-qty":"zero"}">${fmtUnitQty(row.external,row.unit)}</b></td><td>${purchaseBoughtToggle(row)}</td><td class="transfer">${row.transfer!=="—"?`<b>${esc(row.transfer)}</b>`:"—"}</td><td class="num">${fmtUnitQty(row.daily,row.unit,true)}</td><td class="num">${stockCell(row.stock)}</td><td class="num">${formatCoverage(row.daily>0?Math.max(0,row.stock)/row.daily:(row.stock>0?Infinity:0))}</td><td class="num">${fmtMoney(row.costTotal)}</td><td>${statusBadge(row.priority)}</td><td class="reason">${esc(row.reason)}</td></tr>`).join(""):`<tr><td colspan="12">${emptyState}</td></tr>`;
   document.getElementById("purchaseCards").innerHTML=rows.length?rows.map(row=>`<article class="pc-card pr-${row.priority}"><div class="pc-top"><div class="pc-name">${esc(row.product.produto)}</div>${statusBadge(row.priority)}</div><div class="pc-meta"><b>${STORES[row.store]}</b> · estoque ${fmtUnitQty(row.stock,row.unit,true)} · venda ${fmtUnitQty(row.daily,row.unit,true)}/dia · ${fmtMoney(row.costTotal)}</div><div class="pc-buy"><span>Comprar</span><b class="${row.external>.001?"pc-qty":"zero"}">${fmtUnitQty(row.external,row.unit)}</b>${purchaseBoughtToggle(row,true)}</div>${row.transfer!=="—"?`<div class="pc-transfer">${esc(row.transfer)}</div>`:""}<div class="pc-reason">${esc(row.reason)}</div></article>`).join(""):emptyState;
 }
-function productUnit(product){return normalizeMeasureUnit(product?.unidade)||"";}
+function productUnit(product){const u=normalizeMeasureUnit(product?.unidade);if(u)return u;if(typeof productMeasureUnit==="function"){const m=productMeasureUnit(product);if(m==="kg"||m==="un")return m;}return"";}
 function fmtUnitQty(value,unit,approx=false){const n=num(value);if(unit==="un")return`${new Intl.NumberFormat("pt-BR",{maximumFractionDigits:approx?1:0}).format(approx?n:Math.ceil(n-1e-9))} un`;if(unit==="kg")return`${fmtQty(n)} kg`;return fmtQty(n);}
 function purchaseBoughtToggle(row,large=false){if(typeof productNoteKey!=="function")return"";const week=productWeek(),bought=!!app.productFollowups?.[productNoteKey(row.product.codigo_produto)]?.weeks?.[week]?.[row.store]?.bought,code=encodeURIComponent(row.product.codigo_produto);return`<label class="${large?"pc-bought":"pn-pill"}${bought?" on":""}"><input type="checkbox" ${bought?"checked ":""}aria-label="Comprado para ${esc(STORES[row.store])} nesta semana: ${esc(row.product.produto)}" onchange="setInlineProductBought(decodeURIComponent('${code}'),'${row.store}',this)"><span>Comprado</span></label>`;}
 function sharePurchaseWhatsApp(){const items=currentPurchaseRows.filter(row=>row.external>.001);if(!items.length){showToast("Nada para enviar","A lista de sugestão está vazia.","error");return;}const lines=[`Compras Rei do Gado - ${formatDate(app.period.end||new Date().toISOString().slice(0,10))}`];for(const store of STORE_IDS){const list=items.filter(row=>row.store===store);if(!list.length)continue;lines.push("",`*${STORES[store]}*`);for(const row of list)lines.push(`- ${row.product.produto}: ${fmtUnitQty(row.external,row.unit)}`);}window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`,"_blank","noopener");}
