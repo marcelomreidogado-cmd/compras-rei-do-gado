@@ -52,7 +52,8 @@ function countDetailHtml(){
   <div class="op3-kpis ct-kpis">${opKpi('Contados',`${st.counted}/${st.total}`,st.total-st.counted?`faltam ${st.total-st.counted}`:'lista completa')}${opKpi('Com diferença',st.withDiff,'itens a corrigir no sistema',st.withDiff?'':'',st.withDiff?'warn':'')}${opKpi('Falta',st.out?'−'+fmtMoney(st.out):'R$ 0','contado abaixo do sistema')}${opKpi('Sobra',st.inn?'+'+fmtMoney(st.inn):'R$ 0','contado acima do sistema')}</div>
   <div class="ct-bar"><label class="ct-save"><input type="checkbox"${countUi.onlyDiff?' checked':''} onchange="countUi.onlyDiff=this.checked;renderCounts()"> Mostrar só os itens com diferença</label><span class="op3-muted">${closed?'Contagem finalizada (somente leitura).':'Digite o que foi contado; Enter vai para o próximo. Grava na hora em todos os aparelhos.'}</span></div>
   <div class="tablewrap op3-tw"><table class="op3-tbl ct-tbl"><thead><tr><th>Produto</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Diferença</th><th class="num">Diferença R$</th><th>Por</th></tr></thead><tbody>${rows||`<tr><td colspan="6">${empty('Nenhum item com diferença','')}</td></tr>`}</tbody></table></div>
-  <div class="ct-actions">${closed?`<button class="btn" type="button" onclick="setCountStatus('open')">Reabrir contagem</button>`:`<button class="btn" type="button" onclick="deleteCount()">Apagar contagem</button><button class="btn primary" type="button" onclick="setCountStatus('closed')">✓ Finalizar contagem</button>`}<button class="btn sm" type="button" onclick="shareCountWhatsApp()">Enviar diferenças no WhatsApp</button></div>
+  <div class="ct-actions">${closed?`<button class="btn" type="button" onclick="setCountStatus('open')">Reabrir contagem</button>`:`<button class="btn" type="button" onclick="deleteCount()">Apagar contagem</button><button class="btn primary" type="button" onclick="setCountStatus('closed')">✓ Finalizar contagem</button>`}<button class="btn sm" type="button" onclick="shareCountWhatsApp()">Enviar diferenças no WhatsApp</button><button class="btn sm" type="button" onclick="exportCountTxt()">⬇ Arquivo para o Alterdata (TXT)</button></div>
+  ${countTxtHelp(c)}
   ${countUi.historyCode?countHistoryHtml(countUi.historyCode,c.store):''}</div></div>`;
 }
 function countHistoryHtml(code,store){
@@ -99,3 +100,28 @@ function showCountHistory(encoded){countUi.historyCode=decodeURIComponent(encode
 function shareCountWhatsApp(){const c=app.counts?.[countUi.id];if(!c)return;const diffs=countItems(c).filter(i=>{const d=countDiff(i);return d!=null&&Math.abs(d)>(i.unit==='un'?0:.005);});
   const text=`*Contagem ${STORES[c.store]} · ${formatDate(c.date)}*\nResponsável: ${c.responsible}\n${diffs.length?diffs.map(i=>{const d=countDiff(i);return`• ${i.name}: sistema ${unitQty(i.system,i.unit)} · contado ${unitQty(i.counted,i.unit)} (${d>0?'+':'−'}${unitQty(Math.abs(d),i.unit)} ${i.unit})`;}).join('\n'):'Sem diferenças ✓'}`;
   window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');}
+
+/* v3.12 (29/11/2026): exportar a contagem para o inventário do Alterdata Shop
+   (ajuda Alterdata "Importar estoque através de arquivo para gerar inventário"): uma linha por produto CONTADO,
+   <código do produto>|<quantidade>, sem cabeçalho, quantidade com 3 casas decimais sem vírgula (12,5 kg → 12500; 7 un → 7000),
+   fim de linha do Windows. No Shop: "Registro separado por" = |, "Qt. de linhas a ignorar" = 0, "Casas decimais da quantidade" = 3.
+   Produtos não contados não vão no arquivo. Um arquivo por contagem (uma loja). */
+const COUNT_TXT_DECIMALS=3;
+function countTxtLines(c){return countItems(c).filter(i=>i.counted!=null&&i.counted!==''&&Number.isFinite(num(i.counted))).map(i=>`${String(i.code).trim()}|${Math.round(Math.max(0,num(i.counted))*10**COUNT_TXT_DECIMALS)}`);}
+function countTxt(c){const l=countTxtLines(c);return l.length?l.join('\r\n')+'\r\n':'';}
+function countTxtName(c){const loja=norm(STORES[c.store]||c.store||'loja').replace(/[^a-z0-9]+/g,'')||'loja';return`inventario_${loja}_${c.date||'contagem'}.txt`;}
+function exportCountTxt(){
+  const c=app.counts?.[countUi.id];if(!c)return;const txt=countTxt(c);
+  if(!txt)return showToast('Nada para exportar','Nenhum produto foi contado ainda.','error');
+  if(c.status!=='closed'&&!confirm('A contagem ainda está aberta. Gerar o arquivo mesmo assim? Só os produtos já contados vão no arquivo.'))return;
+  const url=URL.createObjectURL(new Blob([txt],{type:'text/plain'})),a=document.createElement('a');a.href=url;a.download=countTxtName(c);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  showToast('Arquivo gerado',`${countTxtLines(c).length} produto(s) em ${countTxtName(c)}. No Shop: separado por |, 0 linhas a ignorar, 3 casas decimais.`);
+}
+function countTxtHelp(c){const ex=countTxtLines(c).slice(0,2);return`<details class="ct-txt"><summary>Como importar no Alterdata Shop</summary><ol>
+  <li>Finalize a contagem e clique em <b>⬇ Arquivo para o Alterdata (TXT)</b>. Vai um arquivo por loja (${esc(countTxtName(c))}), só com os produtos contados.</li>
+  <li>No Shop da loja ${esc(STORES[c.store]||'')}, abra o <b>Inventário</b> e clique na seta (→) e depois no ícone de importar arquivo.</li>
+  <li>Em <b>Arquivos de importação dos dados do coletor</b>, escolha o arquivo.</li>
+  <li>Preencha: <b>Qt. de linhas a ignorar</b> = 0 · <b>Registro separado por</b> = <code>|</code> · <b>Casas decimais da quantidade</b> = 3.</li>
+  <li>Confira na tela do inventário se as quantidades batem com a contagem (ex.: ${ex.length?ex.map(l=>`<code>${esc(l)}</code>`).join(' e '):'<code>000221|12500</code>'} = ${ex.length?'as primeiras linhas':'12,5 kg'}) antes de salvar. Na primeira vez, teste com poucos itens.</li>
+  <li>Clique em salvar/importar e confirme <b>Sim</b> duas vezes.</li></ol>
+  <p>Produtos que não foram contados não vão no arquivo: confira no Shop se ele não zera os itens que ficaram de fora.</p></details>`;}
