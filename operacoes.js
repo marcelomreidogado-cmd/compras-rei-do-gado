@@ -3,7 +3,7 @@
 const OP_LOSS_KIND={'000058':'Limpeza','000108':'Limpeza','000109':'Limpeza','000110':'Limpeza','000111':'Limpeza','000151':'Limpeza','000152':'Sangue/líquido','000076':'Sangue/líquido','000153':'Perda na loja','000113':'Sangue/líquido','000126':'Sangue/líquido','000125':'Estragado/vencido','000044':'Estragado/vencido','000096':'Perda na loja'};
 const OP_INV_IN='000097',OP_INV_OUT='000094';
 const OP_PERIODS={month:'Mês do último extrato',prev:'Mês anterior',d30:'Últimos 30 dias',all:'Tudo',custom:'Escolher datas'};
-let op3={period:'month',start:'',end:'',store:'all',query:'',evo:'week',metric:'loss',lossKind:'all',invSort:'volume',lossLimit:12,invLimit:12,product:''};
+let op3={buy:false,buyStore:'all',buyLimit:15,period:'month',start:'',end:'',store:'all',query:'',evo:'week',metric:'loss',lossKind:'all',invSort:'volume',lossLimit:12,invLimit:12,product:''};
 /* Cores dos tipos de perda e do inventário (validadas para daltonismo; diferentes das cores das lojas). */
 const OP_KIND_COLORS={'Limpeza':'#eda100','Sangue/líquido':'#e34948','Estragado/vencido':'#6250d6','Perda na loja':'#eb6834'};
 const OP_INV_COLORS={falta:'#e34948',sobra:'#6250d6'};
@@ -53,7 +53,8 @@ function opTotals(rows){
     else if(r.operationCode===OP_INV_IN)t.invIn+=v;else if(r.operationCode===OP_INV_OUT)t.invOut+=v;
     else if(r.operationCode==='000134')t.transferIn+=v;else if(r.operationCode==='000135')t.transferOut+=v;
     else if(r.category==='production')t.production+=v;}
-  t.invNet=t.invIn-t.invOut;t.lossPct=t.sale>0?t.loss/t.sale:null;return t;
+  t.invNet=t.invIn-t.invOut;t.lossPct=t.sale>0?t.loss/t.sale:null;
+  t.purchase=t.entry+t.transferIn-t.transferOut;t.purchasePct=t.sale>0?t.purchase/t.sale:null;return t;
 }
 function opByProduct(rows){
   const map=new Map();
@@ -159,9 +160,9 @@ function opInvTable(products,trend){
   return chips+`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl op3-rk"><thead><tr><th class="num op3-rank">#</th><th>Produto</th><th class="op3-divhead"><span>◀ Falta</span><span>Sobra ▶</span></th><th class="num">Saldo</th><th class="op3-months-h" title="▲ sobra · ▼ falta · vazio = sem acerto no mês">Últimos 6 meses<div>${mHead}</div></th><th>Lojas</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>${list.length>op3.invLimit?`<button class="btn sm op3-more" type="button" onclick="op3.invLimit+=20;renderOperations()">Ver mais ${Math.min(20,list.length-op3.invLimit)} de ${list.length}</button>`:''}`;
 }
 function opStoreTable(rows){
-  const cols=[['Vendas','sale'],['Compras','entry'],['Perdas e limpeza','loss'],['% perda','lossPct'],['Meta','meta'],['Inv. saída','invOut'],['Inv. entrada','invIn'],['Saldo inv.','invNet'],['Transf. saída','transferOut'],['Transf. entrada','transferIn'],['Produção','production']];
+  const cols=[['Vendas','sale'],['Compra efetiva','purchase'],['Perdas e limpeza','loss'],['% perda','lossPct'],['Meta','meta'],['Inv. saída','invOut'],['Inv. entrada','invIn'],['Saldo inv.','invNet'],['Transf. saída','transferOut'],['Transf. entrada','transferIn'],['Produção','production']];
   const pctCell=(t,meta)=>t.lossPct==null?'—':`<span class="op3-goal ${t.lossPct>meta?'over':'ok'}" title="Meta ${fmtPct(meta)}">${t.lossPct>meta?'▲':'✓'} ${fmtPct(t.lossPct)}</span>`;
-  const line=(name,t,store,cls='')=>{const meta=store?opLossTarget(store):opLossTargetFor(rows);return`<tr class="${cls}"><td class="op3-name">${name}</td>${cols.map(([,k])=>`<td class="num">${k==='lossPct'?pctCell(t,meta):k==='meta'?(store?`<label class="op3-meta"><input type="number" min="0.1" max="49" step="0.1" inputmode="decimal" value="${Math.round(meta*1000)/10}" aria-label="Meta de perda de ${esc(STORES[store])} (% das vendas)" onchange="opSetLossTarget('${store}',this.value)"> %</label>`:`<span class="op3-muted" title="Média das metas, ponderada pelas vendas">${fmtPct(meta)}</span>`):k==='invNet'?`<span class="op3-inv ${t[k]>0?'in':t[k]<0?'out':''}">${fmtMoney(t[k])}</span>`:fmtMoney(t[k])}</td>`).join('')}</tr>`;};
+  const line=(name,t,store,cls='')=>{const meta=store?opLossTarget(store):opLossTargetFor(rows);return`<tr class="${cls}"><td class="op3-name">${name}</td>${cols.map(([,k])=>`<td class="num">${k==='lossPct'?pctCell(t,meta):k==='meta'?(store?`<label class="op3-meta"><input type="number" min="0.1" max="49" step="0.1" inputmode="decimal" value="${Math.round(meta*1000)/10}" aria-label="Meta de perda de ${esc(STORES[store])} (% das vendas)" onchange="opSetLossTarget('${store}',this.value)"> %</label>`:`<span class="op3-muted" title="Média das metas, ponderada pelas vendas">${fmtPct(meta)}</span>`):k==='purchase'?`<button type="button" class="op3-buy${op3.buy&&op3.buyStore===(store||'all')?' on':''}" title="Compra com nota + transferência recebida − transferência enviada. Clique para ver o detalhe." onclick="opShowBuy('${store||'all'}')"><b>${fmtMoney(t.purchase)}</b><small>nota ${fmtMoney(t.entry)}</small></button>`:k==='invNet'?`<span class="op3-inv ${t[k]>0?'in':t[k]<0?'out':''}">${fmtMoney(t[k])}</span>`:fmtMoney(t[k])}</td>`).join('')}</tr>`;};
   return`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl"><thead><tr><th>Loja</th>${cols.map(([l,k])=>`<th class="num"${k==='meta'?' title="Meta de perda: % máximo das vendas. Clique no número para mudar."':''}>${l}</th>`).join('')}</tr></thead><tbody>${STORE_IDS.map(s=>line(`<i class="op3-dot" style="background:${STORE_COLORS[s]}"></i>${esc(STORES[s])}`,opTotals(rows.filter(r=>r.store===s)),s)).join('')}${line('<b>Total</b>',opTotals(rows),'','op3-total')}</tbody></table></div><p class="op3-muted op3-metanote">Meta de perda = % máximo das vendas que pode virar perda/limpeza. Digite a meta de cada loja na coluna <b>Meta</b> (vale para todos os computadores). ▲ = acima da meta.</p>`;
 }
 
@@ -198,6 +199,7 @@ function renderOperations(){
   <div class="op3-grid"><div class="card"><div class="cardhead"><h2>Evolução ${op3.evo==='month'?'mês a mês':'semana a semana'}</h2><div class="pk-row op3-inline">${evoChips}</div></div><div class="cardbody"><div class="pk-row op3-inline">${metricChips}</div>${opChart(opEvolution(range))}</div></div>
   <div class="card op3-side"><div class="cardhead"><h2>Pontos de atenção</h2><span>${insights.length} encontrado(s)</span></div><div class="cardbody">${insightHtml}</div></div></div>
   <div class="card op3-card"><div class="cardhead"><h2>🏪 Resumo por loja e 🎯 metas de perda</h2><span>${formatDate(range.start)} a ${formatDate(range.end)}</span></div><div class="cardbody">${opStoreTable(opRows(range,{allStores:true}))}</div></div>
+  ${op3.buy?opBuyCard(opRows(range,{allStores:true}),range):''}
   <div class="card op3-card"><div class="cardhead"><h2>🧹 Mercadorias com mais perda</h2><span>composição por tipo · tendência de 6 meses · % sobre a venda do próprio item</span></div><div class="cardbody">${opLossTable(products,trend)}</div></div>
   <div class="card op3-card"><div class="cardhead"><h2>⚖️ Maiores acertos de inventário</h2><span>falta × sobra · em quantos meses se repete · ⚠ quando compensa uma perda</span></div><div class="cardbody">${opInvTable(products,trend)}</div></div>
 `;
@@ -271,3 +273,31 @@ function bindOperations(){
   document.getElementById('page-operations').addEventListener('mouseleave',()=>tip.classList.remove('on'));
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindOperations);else bindOperations();
+
+/* ---------- v3.14 (29/11/2026): compra efetiva por loja ----------
+   As notas entram quase todas no Coronel e as outras lojas recebem por transferência. Para saber o que cada loja
+   "comprou" de verdade no período: compra efetiva = compra com nota (entradas, sem devolução) + transferência recebida (000134)
+   − transferência enviada (000135). No total das 3 lojas as transferências se anulam e a compra efetiva = compra com nota.
+   Clicar na "Compra efetiva" do resumo por loja abre o detalhe: por loja e por produto (nota, recebido, enviado, efetiva, venda). */
+function opShowBuy(store){if(op3.buy&&op3.buyStore===store){op3.buy=false;}else{op3.buy=true;op3.buyStore=store;op3.buyLimit=15;}renderOperations();if(op3.buy)setTimeout(()=>document.getElementById('opBuyCard')?.scrollIntoView({behavior:'smooth',block:'start'}),50);}
+function opBuyProducts(rows){
+  const m=new Map();
+  for(const r of rows){const k=r.productCode;let p=m.get(k);if(!p){p={code:k,name:r.productName,unit:operationMeasureUnit(r),nota:0,tin:0,tout:0,sale:0,qn:0,qin:0,qout:0,qs:0};m.set(k,p);}
+    const v=Math.abs(r.movementValue),q=Math.abs(r.quantity);
+    if(r.category==='entry'&&!/devolu/i.test(r.operation||'')){p.nota+=v;p.qn+=q;}else if(r.operationCode==='000134'){p.tin+=v;p.qin+=q;}else if(r.operationCode==='000135'){p.tout+=v;p.qout+=q;}else if(r.category==='sale'){p.sale+=v;p.qs+=q;}}
+  return[...m.values()].map(p=>({...p,ef:p.nota+p.tin-p.tout,qef:p.qn+p.qin-p.qout})).filter(p=>p.nota||p.tin||p.tout);
+}
+function opBuyCard(all,range){
+  const st=op3.buyStore,rows=st==='all'?all:all.filter(r=>r.store===st),pct=x=>x==null?'—':fmtPct(x);
+  const storeLine=(name,t,cls='')=>`<tr class="${cls}"><td class="op3-name">${name}</td><td class="num">${fmtMoney(t.entry)}</td><td class="num">+ ${fmtMoney(t.transferIn)}</td><td class="num">− ${fmtMoney(t.transferOut)}</td><td class="num"><b>${fmtMoney(t.purchase)}</b></td><td class="num">${fmtMoney(t.sale)}</td><td class="num">${pct(t.purchasePct)}</td></tr>`;
+  const list=opBuyProducts(rows).sort((a,b)=>Math.abs(b.ef)-Math.abs(a.ef)),shown=list.slice(0,op3.buyLimit);
+  const qd=(q,u)=>pcpQty(q,u),diff=p=>{const d=p.qef-p.qs;return Math.abs(d)<(p.unit==='un'?1:.05)?'<span class="op3-muted">igual</span>':`<span class="op3-inv ${d>0?'in':'out'}" title="${d>0?'Entrou mais do que vendeu (vira estoque, perda ou produção)':'Vendeu mais do que entrou (saiu do estoque ou de produção)'}">${d>0?'+':'−'}${qd(Math.abs(d),p.unit)}</span>`;};
+  const chips=[['all','Todas'],...STORE_IDS.map(s=>[s,STORES[s]])].map(([k,l])=>`<button type="button" class="pk-chip${st===k?' on':''}" aria-pressed="${st===k}" onclick="op3.buyStore='${k}';op3.buyLimit=15;renderOperations()">${esc(l)}</button>`).join('');
+  return`<div class="card op3-card" id="opBuyCard"><div class="cardhead"><h2>🧾 Compra efetiva: nota + transferências</h2><div class="pk-row op3-inline">${chips}<button class="btn sm" type="button" onclick="op3.buy=false;renderOperations()">Fechar</button></div></div><div class="cardbody">
+  <p class="op3-muted op3-buynote">Compra efetiva = compra com nota + transferência recebida − transferência enviada (${formatDate(range.start)} a ${formatDate(range.end)}). Mostra o que cada loja usou de mercadoria, mesmo quando a nota entrou em outra loja. No total das três lojas as transferências se anulam.</p>
+  <div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl"><thead><tr><th>Loja</th><th class="num">Compra com nota</th><th class="num">Transf. recebida</th><th class="num">Transf. enviada</th><th class="num">Compra efetiva</th><th class="num">Venda</th><th class="num">Compra ÷ venda</th></tr></thead><tbody>
+  ${STORE_IDS.map(s=>storeLine(`<i class="op3-dot" style="background:${STORE_COLORS[s]}"></i>${esc(STORES[s])}`,opTotals(all.filter(r=>r.store===s)),s===st?'op3-sel':'')).join('')}${storeLine('<b>Total</b>',opTotals(all),'op3-total')}</tbody></table></div>
+  <h3 class="op3-h3">Por produto · ${st==='all'?'todas as lojas':esc(STORES[st])}</h3>
+  ${shown.length?`<div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl op3-buyp"><thead><tr><th>Produto</th><th class="num">Nota</th><th class="num">Recebido</th><th class="num">Enviado</th><th class="num">Compra efetiva</th><th class="num">Venda</th><th class="num" title="Quantidade que entrou (efetiva) menos a vendida">Entrou − vendeu</th></tr></thead><tbody>${shown.map(p=>`<tr><td class="op3-name"><button type="button" class="op3-link" onclick="opOpenProduct('${encodeURIComponent(p.code)}')">${esc(p.name)}</button><small>${esc(p.code)}</small></td><td class="num">${p.nota?fmtMoney(p.nota):'—'}</td><td class="num">${p.tin?'+ '+fmtMoney(p.tin):'—'}</td><td class="num">${p.tout?'− '+fmtMoney(p.tout):'—'}</td><td class="num"><b>${fmtMoney(p.ef)}</b><small>${qd(p.qef,p.unit)}</small></td><td class="num">${p.sale?fmtMoney(p.sale):'—'}<small>${p.qs?qd(p.qs,p.unit):''}</small></td><td class="num">${diff(p)}</td></tr>`).join('')}</tbody></table></div>${list.length>shown.length?`<button class="btn sm op3-more" type="button" onclick="op3.buyLimit+=20;renderOperations()">Ver mais ${Math.min(20,list.length-shown.length)} de ${list.length}</button>`:''}`:'<p class="op3-muted">Nenhuma compra ou transferência no período.</p>'}
+  </div></div>`;
+}
