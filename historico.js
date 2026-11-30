@@ -169,21 +169,28 @@ async function hsRegisterCurrent(){
 }
 /* ---------- barra "Vendas analisadas" (Visão geral, Sugestão, Produtos, Produtos e preços, Complementos) ---------- */
 const HS_PAGES=['overview','purchase','products','prices','extras'];
-function hsBarHtml(){
-  if(!hsActive()){const p=app.period||{};return`<div class="hs-bar hs-empty"><span class="hs-lab">Vendas analisadas</span><span class="hs-info">A base atual ainda não tem o período registrado. Informe as datas do relatório que está carregado:</span>
-    <label class="hs-d">de <input type="date" id="hsRegStart" value="${esc(p.start||'')}"></label><label class="hs-d">a <input type="date" id="hsRegEnd" value="${esc(p.end||'')}"></label><button type="button" class="btn sm primary" onclick="hsRegisterCurrent()">Registrar período</button></div>`;}
+/* v3.15: o período fica como a primeira linha do cartão de filtros (.fbar-period) e a linha cinza de baixo (.fbar-info)
+   junta o que antes ficava na faixa "Base / última importação": planilha, quando e por quem, avisos e Desfazer. */
+function hsImportInfo(){
+  const m=app.meta||{},by=m.importedBy?` por ${esc(m.importedBy)}`:'',undo=app.previousImport?.products?.length?` · <button type="button" class="fbar-link" onclick="undoImport()" title="Volta para a base que existia antes da última importação">Desfazer última importação</button>`:'';
+  return m.sourceFile?`planilha <b>${esc(m.sourceFile)}</b> · importada ${esc(formatImportMoment(m.importedAt))}${by}${undo}`:'nenhuma planilha importada';
+}
+function hsParts(){
+  if(!hsActive()){const p=app.period||{};return{row:`<span class="fbar-lab">Período</span><span class="hs-info">Registre o período da base atual:</span><label class="hs-d">de <input type="date" id="hsRegStart" value="${esc(p.start||'')}"></label><label class="hs-d">a <input type="date" id="hsRegEnd" value="${esc(p.end||'')}"></label><button type="button" class="btn sm primary" onclick="hsRegisterCurrent()">Registrar período</button>`,info:hsImportInfo()};}
   const a=hsAnalysis(),last=hsLatest(),warn=[];
   const late=hsDays(last.end,hsToday())-1;if(late>7)warn.push(`<span class="hs-w bad" title="A sugestão de compras usa a venda importada: importe o relatório dos dias que faltam">Última venda importada é de ${hsFmt(last.end)} (há ${late} dias)</span>`);
   if(a.gaps.length)warn.push(`<span class="hs-w bad" title="Importe o relatório destes dias para completar">Falta importar: ${a.gaps.slice(0,3).map(g=>g.start===g.end?hsFmt(g.start):`${hsFmt(g.start)}–${hsFmt(g.end)}`).join(', ')}${a.gaps.length>3?` e mais ${a.gaps.length-3}`:''}</span>`);
   const est=a.used.filter(b=>b.est);if(est.length)warn.push(`<span class="hs-w" title="Venda tirada na proporção dos dias quando uma importação nova cruzou com ela">Estimado: ${est.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} (${esc(b.est)})`).join(' · ')}</span>`);
   if(app.operations?.length){const c=hsCheckExtrato(a.sales,a.range.start,a.range.end,hsNames());if(c.status==='diverge')warn.push(`<span class="hs-w bad" title="${esc(hsCheckHtml(c,a.range.start,a.range.end).replace(/<[^>]+>/g,''))}">Planilha × extrato: ${c.r>0?'+':'−'}${fmtPct(Math.abs(c.r||0))} na venda</span>`);}
   if(a.partial.length)warn.push(`<span class="hs-w" title="A planilha não separa as vendas por dia: a parte que cai no período é proporcional aos dias">Estimado: ${a.partial.map(b=>`${hsFmt(b.start)}–${hsFmt(b.end)} entra com ${b.inDays} de ${b.days} dias`).join(' · ')}</span>`);
-  return`<div class="hs-bar"><span class="hs-lab">Vendas analisadas</span><div class="pk-row">${Object.entries(HS_VIEWS).map(([k,l])=>`<button type="button" class="pk-chip${hsView.mode===k?' on':''}" aria-pressed="${hsView.mode===k}" onclick="hsSetView('${k}')">${l}</button>`).join('')}</div>
-    ${hsView.mode==='custom'?`<label class="hs-d">de <input type="date" value="${a.range.start}" onchange="hsSetView('custom',this.value,null)"></label><label class="hs-d">a <input type="date" value="${a.range.end}" onchange="hsSetView('custom',null,this.value)"></label>`:''}
-    <span class="hs-info"><b>${hsFmt(a.range.start)} a ${hsFmt(a.range.end)}</b> · ${a.covered} dia${a.covered>1?'s':''} com venda · ${a.used.length} importação(ões) · estoque, custo e preço de ${hsFmt(last.end)}</span>${warn.join('')}</div>`;
+  const chips=Object.entries(HS_VIEWS).map(([k,l])=>`<button type="button" class="pk-chip${hsView.mode===k?' on':''}" aria-pressed="${hsView.mode===k}" onclick="hsSetView('${k}')">${l}</button>`).join('');
+  const custom=hsView.mode==='custom'?`<label class="hs-d">de <input type="date" value="${a.range.start}" onchange="hsSetView('custom',this.value,null)"></label><label class="hs-d">a <input type="date" value="${a.range.end}" onchange="hsSetView('custom',null,this.value)"></label>`:'';
+  return{row:`<span class="fbar-lab">Período</span><div class="pk-row">${chips}</div>${custom}`,
+    info:`<span>vendas de <b>${hsFmt(a.range.start)} a ${hsFmt(a.range.end)}</b> · ${a.covered} dia${a.covered>1?'s':''} com venda · estoque, custo e preço de ${hsFmt(last.end)} · ${hsImportInfo()}</span>${warn.join('')}`};
 }
 function renderHsBars(){
-  const html=hsBarHtml();
-  for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;let el=sec.querySelector(':scope>.hs-slot');if(!el){el=document.createElement('div');el.className='hs-slot';const head=sec.querySelector(':scope>.pagehead');if(head)head.after(el);else sec.prepend(el);}el.innerHTML=html;}
+  const {row,info}=hsParts();
+  for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;const r=sec.querySelector('.fbar-period'),i=sec.querySelector('.fbar-info');if(r)r.innerHTML=row;if(i)i.innerHTML=info;}
+  if(typeof fbarRefresh==='function')fbarRefresh();
 }
 if(typeof module!=='undefined')module.exports={hsDay,hsDays};
