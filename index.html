@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.13.0-2026-11-29">
+<meta name="rdg-version" content="3.14.0-2026-11-29">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -404,6 +404,10 @@ td{font-size:13px}
 
 /* v3.12: ajuda do arquivo TXT da contagem para o Alterdata */
 .ct-txt{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:#fff;font-size:13px}.ct-txt summary{cursor:pointer;font-weight:650;color:#344054}.ct-txt ol{margin:8px 0 6px 18px;padding:0;line-height:1.5}.ct-txt p{margin:8px 0 0;color:#475467}.ct-txt-tab{width:auto!important;min-width:0!important;border-collapse:collapse;margin:10px 0 4px;font-size:13px}.ct-txt-tab th{background:none!important;text-transform:none!important;letter-spacing:0!important;font-size:13px!important;text-align:left;font-weight:600;color:#475467;padding:4px 16px 4px 0}.ct-txt-tab td{padding:4px 0;font-variant-numeric:tabular-nums}.ct-txt-pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:#f9fafb;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;overflow-x:auto;line-height:1.5;color:#101828}.ct-txt code{font-variant-numeric:tabular-nums;background:#f2f4f7;border-radius:4px;padding:0 4px}
+
+/* v3.14: compra efetiva (nota + transferências) nas Operações */
+.op3-buy{display:inline-flex;flex-direction:column;align-items:flex-end;gap:1px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 8px;font:inherit;cursor:pointer;font-variant-numeric:tabular-nums;white-space:nowrap}.op3-buy:hover,.op3-buy.on{border-color:#101828;box-shadow:inset 0 0 0 1px #101828}.op3-buy small{font-size:12px;color:#667085}
+.op3-buynote{margin:0 0 10px}.op3-h3{font-size:14px;margin:16px 0 8px;color:#344054}.op3-buyp td small{display:block;color:#667085;font-size:12px}tr.op3-sel td{background:#f2f4f7}
 </style>
 </head>
 <body>
@@ -541,7 +545,7 @@ td{font-size:13px}
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.13.0 · 29/11/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.14.0 · 29/11/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -575,7 +579,7 @@ td{font-size:13px}
 <script src="historico.js?v=3.10.0"></script>
 <script src="sugestao.js?v=3.9.0"></script>
 <script src="extrato.js?v=3.3.0"></script>
-<script src="operacoes.js?v=3.5.0"></script>
+<script src="operacoes.js?v=3.14.0"></script>
 <script src="estoque.js?v=3.9.0"></script>
 <script src="contagem.js?v=3.13.0"></script>
 <script src="precificacao.js?v=3.11.0"></script>
@@ -583,7 +587,7 @@ td{font-size:13px}
 <script src="product-notes.js?v=3.2.4"></script>
 <script>
 "use strict";
-const VERSION="3.13.0-2026-11-29";
+const VERSION="3.14.0-2026-11-29";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
