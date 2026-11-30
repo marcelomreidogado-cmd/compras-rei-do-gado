@@ -1,3 +1,5 @@
+/* v3.20: pcpDay vinha do antigo pcp.js (removido) e o botão de observações quebrava sem ele. */
+function pcpDay(date,offset){const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);}
 function productWeek(){return pcpMonday(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));}
 function productNoteKey(code){return 'p'+encodeURIComponent(String(code)).replace(/\./g,'%2E');}
 function productNoteBadge(code){const entry=app.productFollowups?.[productNoteKey(code)]||{},week=productWeek(),buy=entry.weeks?.[week]||{},curto={'001':'Cor','002':'Crr','003':'Bin'};return '<div class="pn-buy" ondblclick="event.stopPropagation()" title="Comprado nesta semana"><span class="pn-lbl">🛒 <span class="pn-full">Comprado nesta semana</span></span>'+STORE_IDS.map(s=>'<label class="pn-pill'+(buy[s]?.bought?' on':'')+'" title="Comprado para '+esc(STORES[s])+' nesta semana'+(buy[s]?.arrival?' · chega '+formatDate(buy[s].arrival):'')+'"><input type="checkbox" '+(buy[s]?.bought?'checked ':'')+'aria-label="Comprado para '+esc(STORES[s])+'" onchange="setInlineProductBought(decodeURIComponent(\''+encodeURIComponent(code)+'\'),\''+s+'\',this)"><span class="pn-full">'+esc(STORES[s])+'</span><span class="pn-short">'+(curto[s]||esc(STORES[s]))+'</span>'+(buy[s]?.arrival?'<small> · '+formatDate(buy[s].arrival)+'</small>':'')+'</label>').join('')+'</div>'+(entry.note||entry.transfer?.store?'<div class="pn-note">📝 '+esc(entry.note||'Transferência para '+STORES[entry.transfer.store])+'</div>':'');}
@@ -6,7 +8,7 @@ async function setInlineProductBought(code,store,input){
  try{if(!STORE_IDS.includes(store)||!fbDB||!currentUser||!syncReady)throw new Error('Sem conexão com a base central.');
  const result=await fbDB.ref(CENTRAL_PATH+'/productFollowups/'+key+'/weeks/'+week+'/'+store).transaction(old=>({...old,bought,updatedAt:new Date().toISOString(),updatedBy:currentUser.email||''}));
  if(!result.committed)throw new Error('Marcação não salva.');
- app.productFollowups=app.productFollowups||{};const entry=app.productFollowups[key]||(app.productFollowups[key]={});entry.weeks=entry.weeks||{};entry.weeks[week]=entry.weeks[week]||{};entry.weeks[week][store]=result.snapshot.val();saveState();renderProducts();renderBeverages();renderSauces();if(typeof renderPurchase==='function')renderPurchase();
+ app.productFollowups=app.productFollowups||{};const entry=app.productFollowups[key]||(app.productFollowups[key]={});entry.weeks=entry.weeks||{};entry.weeks[week]=entry.weeks[week]||{};entry.weeks[week][store]=result.snapshot.val();saveState();if(typeof renderStockViews==='function')renderStockViews();if(typeof renderPurchase==='function')renderPurchase();
  }catch(error){input.checked=!bought;showToast('Não foi possível salvar',error.message,'error');}finally{input.disabled=false;}
 }
 function openProductNotes(code){
