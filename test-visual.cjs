@@ -36,6 +36,8 @@ const FOTOS = process.env.FOTOS; // opcional: pasta para salvar fotos de cada ab
         const titulo = page.querySelector('.pagehead h1')?.textContent.trim() || '', menu = (nav?.textContent || '').replace(/[^\p{L}\s]/gu, '').trim();
         const padrao = [];
         if (menu && titulo !== menu) padrao.push(`título "${titulo}" diferente do menu "${menu}"`);
+        if (!['page-families', 'page-count'].includes(page.id) && !page.querySelector('.fbar .pbig')?.offsetParent) padrao.push('período selecionado (.pbig) não aparece no cartão de filtros');
+        if (page.querySelector('.st-legend, .footer:not([class*=sr])')?.offsetHeight > 2) padrao.push('legenda/rodapé visível (a página deve ficar limpa)');
         if (page.id !== 'page-families' && page.querySelectorAll('.fbar').length !== 1) padrao.push(`precisa ter 1 cartão de filtros (.fbar), tem ${page.querySelectorAll('.fbar').length}`);
         const emo = [...page.querySelectorAll('.cardhead h2, .pagehead h1, h3')].filter(h => h.offsetParent && /\p{Extended_Pictographic}/u.test(h.textContent)).map(h => h.textContent.trim().slice(0, 30));
         if (emo.length) padrao.push(`emoji em título: ${emo.join(' | ')}`);
