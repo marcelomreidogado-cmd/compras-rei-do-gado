@@ -196,10 +196,10 @@ function renderOperations(){
   body.innerHTML=`<div class="op3-kpis">${kpis}</div>
   <div class="op3-grid"><div class="card"><div class="cardhead"><h2>Evolução ${op3.evo==='month'?'mês a mês':'semana a semana'}</h2><div class="pk-row op3-inline">${evoChips}</div></div><div class="cardbody"><div class="pk-row op3-inline">${metricChips}</div>${opChart(opEvolution(range))}</div></div>
   <div class="card op3-side"><div class="cardhead"><h2>Pontos de atenção</h2><span>${insights.length} encontrado(s)</span></div><div class="cardbody">${insightHtml}</div></div></div>
-  <div class="card op3-card"><div class="cardhead"><h2>🏪 Resumo por loja e 🎯 metas de perda</h2><span>${formatDate(range.start)} a ${formatDate(range.end)}</span></div><div class="cardbody">${opStoreTable(opRows(range,{allStores:true}))}</div></div>
+  <div class="card op3-card"><div class="cardhead"><h2>Resumo por loja e metas de perda</h2><span>${formatDate(range.start)} a ${formatDate(range.end)}</span></div><div class="cardbody">${opStoreTable(opRows(range,{allStores:true}))}</div></div>
   ${op3.buy?opBuyCard(opRows(range,{allStores:true}),range):''}
-  <div class="card op3-card"><div class="cardhead"><h2>🧹 Mercadorias com mais perda</h2><span>composição por tipo · tendência de 6 meses · % sobre a venda do próprio item</span></div><div class="cardbody">${opLossTable(products,trend)}</div></div>
-  <div class="card op3-card"><div class="cardhead"><h2>⚖️ Maiores acertos de inventário</h2><span>falta × sobra · em quantos meses se repete · ⚠ quando compensa uma perda</span></div><div class="cardbody">${opInvTable(products,trend)}</div></div>
+  <div class="card op3-card"><div class="cardhead"><h2>Mercadorias com mais perda</h2><span>composição por tipo · tendência de 6 meses · % sobre a venda do próprio item</span></div><div class="cardbody">${opLossTable(products,trend)}</div></div>
+  <div class="card op3-card"><div class="cardhead"><h2>Maiores acertos de inventário</h2><span>falta × sobra · em quantos meses se repete · ⚠ quando compensa uma perda</span></div><div class="cardbody">${opInvTable(products,trend)}</div></div>
 `;
   renderOpImports();
 }
@@ -291,7 +291,7 @@ function opBuyCard(all,range){
   const list=opBuyProducts(rows).sort((a,b)=>Math.abs(b.ef)-Math.abs(a.ef)),shown=list.slice(0,op3.buyLimit);
   const qd=(q,u)=>pcpQty(q,u),diff=p=>{const d=p.qef-p.qs;return Math.abs(d)<(p.unit==='un'?1:.05)?'<span class="op3-muted">igual</span>':`<span class="op3-inv ${d>0?'in':'out'}" title="${d>0?'Entrou mais do que vendeu (vira estoque, perda ou produção)':'Vendeu mais do que entrou (saiu do estoque ou de produção)'}">${d>0?'+':'−'}${qd(Math.abs(d),p.unit)}</span>`;};
   const chips=[['all','Todas'],...STORE_IDS.map(s=>[s,STORES[s]])].map(([k,l])=>`<button type="button" class="pk-chip${st===k?' on':''}" aria-pressed="${st===k}" onclick="op3.buyStore='${k}';op3.buyLimit=15;renderOperations()">${esc(l)}</button>`).join('');
-  return`<div class="card op3-card" id="opBuyCard"><div class="cardhead"><h2>🧾 Compra efetiva: nota + transferências</h2><div class="pk-row op3-inline">${chips}<button class="btn sm" type="button" onclick="op3.buy=false;renderOperations()">Fechar</button></div></div><div class="cardbody">
+  return`<div class="card op3-card" id="opBuyCard"><div class="cardhead"><h2>Compra efetiva: nota + transferências</h2><div class="pk-row op3-inline">${chips}<button class="btn sm" type="button" onclick="op3.buy=false;renderOperations()">Fechar</button></div></div><div class="cardbody">
   <p class="op3-muted op3-buynote">Compra efetiva = compra com nota + transferência recebida − transferência enviada (${formatDate(range.start)} a ${formatDate(range.end)}). Mostra o que cada loja usou de mercadoria, mesmo quando a nota entrou em outra loja. No total das três lojas as transferências se anulam.</p>
   <div class="tablewrap op3-tw" tabindex="0" aria-label="Tabela (deslize para ver mais)"><table class="op3-tbl"><thead><tr><th>Loja</th><th class="num">Compra com nota</th><th class="num">Transf. recebida</th><th class="num">Transf. enviada</th><th class="num">Compra efetiva</th><th class="num">Venda</th><th class="num">Compra ÷ venda</th></tr></thead><tbody>
   ${STORE_IDS.map(s=>storeLine(`<i class="op3-dot" style="background:${STORE_COLORS[s]}"></i>${esc(STORES[s])}`,opTotals(all.filter(r=>r.store===s)),s===st?'op3-sel':'')).join('')}${storeLine('<b>Total</b>',opTotals(all),'op3-total')}</tbody></table></div>
