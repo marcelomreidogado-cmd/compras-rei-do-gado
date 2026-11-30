@@ -52,7 +52,7 @@ function countDetailHtml(){
   <div class="op3-kpis ct-kpis">${opKpi('Contados',`${st.counted}/${st.total}`,st.total-st.counted?`faltam ${st.total-st.counted}`:'lista completa')}${opKpi('Com diferença',st.withDiff,'itens a corrigir no sistema',st.withDiff?'':'',st.withDiff?'warn':'')}${opKpi('Falta',st.out?'−'+fmtMoney(st.out):'R$ 0','contado abaixo do sistema')}${opKpi('Sobra',st.inn?'+'+fmtMoney(st.inn):'R$ 0','contado acima do sistema')}</div>
   <div class="ct-bar"><label class="ct-save"><input type="checkbox"${countUi.onlyDiff?' checked':''} onchange="countUi.onlyDiff=this.checked;renderCounts()"> Mostrar só os itens com diferença</label><span class="op3-muted">${closed?'Contagem finalizada (somente leitura).':'Digite o que foi contado; Enter vai para o próximo. Grava na hora em todos os aparelhos.'}</span></div>
   <div class="tablewrap op3-tw"><table class="op3-tbl ct-tbl"><thead><tr><th>Produto</th><th class="num">Sistema</th><th class="num">Contado</th><th class="num">Diferença</th><th class="num">Diferença R$</th><th>Por</th></tr></thead><tbody>${rows||`<tr><td colspan="6">${empty('Nenhum item com diferença','')}</td></tr>`}</tbody></table></div>
-  <div class="ct-actions">${closed?`<button class="btn" type="button" onclick="setCountStatus('open')">Reabrir contagem</button>`:`<button class="btn" type="button" onclick="deleteCount()">Apagar contagem</button><button class="btn primary" type="button" onclick="setCountStatus('closed')">✓ Finalizar contagem</button>`}<button class="btn sm" type="button" onclick="shareCountWhatsApp()">Enviar diferenças no WhatsApp</button><button class="btn sm" type="button" onclick="exportCountTxt()">⬇ Arquivo para o Alterdata (TXT)</button></div>
+  <div class="ct-actions">${closed?`<button class="btn" type="button" onclick="setCountStatus('open')">Reabrir contagem</button>`:`<button class="btn" type="button" onclick="deleteCount()">Apagar contagem</button><button class="btn primary" type="button" onclick="setCountStatus('closed')">✓ Finalizar contagem</button>`}<button class="btn sm" type="button" onclick="shareCountWhatsApp()">Enviar contagem no WhatsApp</button><button class="btn sm" type="button" onclick="exportCountTxt()">⬇ Arquivo para o Alterdata (TXT)</button></div>
   ${countTxtHelp(c)}
   ${countUi.historyCode?countHistoryHtml(countUi.historyCode,c.store):''}</div></div>`;
 }
@@ -97,9 +97,22 @@ async function setCountStatus(status){const c=app.counts?.[countUi.id];if(!c)ret
 async function deleteCount(){const c=app.counts?.[countUi.id];if(!c||!confirm(`Apagar a contagem de ${formatDate(c.date)} (${STORES[c.store]})? Isso não pode ser desfeito.`))return;try{await countRef('counts/'+countUi.id).set(null);delete app.counts[countUi.id];countUi.view='list';renderCounts();showToast('Contagem apagada','');}catch(error){showToast('Não foi possível apagar',firebaseErrorMessage(error),'error');}}
 async function deleteCountList(id){const l=app.countLists?.[id];if(!l||!confirm(`Apagar a lista "${l.name}"? As contagens já feitas continuam no histórico.`))return;try{await countRef('countLists/'+id).set(null);delete app.countLists[id];renderCounts();}catch(error){showToast('Não foi possível apagar a lista',firebaseErrorMessage(error),'error');}}
 function showCountHistory(encoded){countUi.historyCode=decodeURIComponent(encoded);renderCounts();document.querySelector('.ct-hist')?.scrollIntoView({behavior:'smooth',block:'nearest'});}
-function shareCountWhatsApp(){const c=app.counts?.[countUi.id];if(!c)return;const diffs=countItems(c).filter(i=>{const d=countDiff(i);return d!=null&&Math.abs(d)>(i.unit==='un'?0:.005);});
-  const text=`*Contagem ${STORES[c.store]} · ${formatDate(c.date)}*\nResponsável: ${c.responsible}\n${diffs.length?diffs.map(i=>{const d=countDiff(i);return`• ${i.name}: sistema ${unitQty(i.system,i.unit)} · contado ${unitQty(i.counted,i.unit)} (${d>0?'+':'−'}${unitQty(Math.abs(d),i.unit)} ${i.unit})`;}).join('\n'):'Sem diferenças ✓'}`;
-  window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');}
+/* v3.13 (29/11/2026): contagem completa no WhatsApp — por família, cada produto com o contado e a diferença para o estoque do sistema
+   (✅ igual · 🔺 sobra · 🔻 falta), resumo no topo e a lista dos não contados no fim. Mesmo controle do sistema e do Alterdata. */
+function countWhatsText(c){
+  const items=countItems(c),st=countStats(c),tol=i=>i.unit==='un'?0:.005,u=i=>i.unit==='un'?'un':'kg';
+  const lines=[`*Contagem ${STORES[c.store]||''} · ${formatDate(c.date)}*`,`Responsável: ${c.responsible||'—'} · ${c.status==='closed'?'Finalizada':'Em andamento'}`,
+    `Contados: ${st.counted} de ${st.total} · Com diferença: ${st.withDiff}`];
+  if(st.withDiff)lines.push(`Falta ${fmtMoney(st.out)} · Sobra ${fmtMoney(st.inn)}`);
+  let fam=null;const faltam=[];
+  for(const i of items){const d=countDiff(i);if(d==null){faltam.push(i.name);continue;}
+    if(i.family!==fam){fam=i.family;lines.push('',`*${fam||'Sem família'}*`);}
+    const q=`${unitQty(i.counted,i.unit)} ${u(i)}`;
+    lines.push(Math.abs(d)<=tol(i)?`✅ ${i.name} — ${q}`:`${d>0?'🔺':'🔻'} ${i.name} — ${q} (sistema ${unitQty(i.system,i.unit)} · ${d>0?'+':'−'}${unitQty(Math.abs(d),i.unit)})`);}
+  if(faltam.length)lines.push('',`⏳ Não contados (${faltam.length}): ${faltam.join(', ')}`);
+  return lines.join('\n');
+}
+function shareCountWhatsApp(){const c=app.counts?.[countUi.id];if(!c)return;window.open('https://wa.me/?text='+encodeURIComponent(countWhatsText(c)),'_blank','noopener');}
 
 /* v3.12.1 (29/11/2026): exportar a contagem para o inventário do Alterdata Shop
    (ajuda Alterdata "Importar estoque através de arquivo para gerar inventário"). A tela do Shop pede a POSIÇÃO de cada campo,
