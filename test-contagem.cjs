@@ -10,7 +10,8 @@ const st=vm.runInContext('countStats',ctx)(c);
 assert.equal(st.total,4);assert.equal(st.counted,3);assert.equal(st.withDiff,2,'diferença de 2 g em kg não conta');
 assert.equal(Math.round(st.out),285);assert.equal(Math.round(st.inn),370);
 // v3.12: arquivo TXT para o inventário do Alterdata: código|quantidade com 3 casas sem vírgula, só os contados, CRLF
-{const c={store:'002',date:'2026-11-30',items:{'000221':{name:'PATINHO PECA',family:'DIA A DIA',unit:'kg',system:10,counted:12.5},'056001':{name:'HEINEKEN',family:'BEBIDAS',unit:'un',system:5,counted:7},'000999':{name:'NAO CONTADO',family:'X',unit:'kg',system:3,counted:null}}};ctx.__c=c;
- const txt=vm.runInContext('countTxt(__c)',ctx);assert.equal(txt.replace(/\r\n/g,'\n').trim().split('\n').sort().join(';'),'000221|12500;056001|7000');assert.ok(txt.includes('\r\n'),'fim de linha do Windows');
+{const c={store:'002',date:'2026-11-30',items:{'000221':{name:'PATINHO PECA',family:'DIA A DIA',unit:'kg',system:10,counted:12.5},'056001':{name:'HEINEKEN',family:'BEBIDAS',unit:'un',system:5,counted:7},'7894900531008':{name:'AGUA',family:'BEBIDAS',unit:'un',system:1,counted:null},'000999':{name:'NAO CONTADO',family:'X',unit:'kg',system:3,counted:null}}};ctx.__c=c;
+ const txt=vm.runInContext('countTxt(__c)',ctx);const ls=txt.split('\r\n').filter(Boolean).sort();assert.deepEqual(ls,['000221        0000012500','056001        0000007000']);assert.ok(ls.every(l=>l.length===24),'colunas fixas: código 1–13, quantidade 15–24');assert.equal(ls[0].slice(14,24),'0000012500');assert.equal(ls[0].slice(0,13).trim(),'000221');assert.ok(txt.includes('\r\n'),'fim de linha do Windows');
+ c.items['7894900531008'].counted=3;assert.ok(vm.runInContext('countTxt(__c)',ctx).includes('7894900531008 0000003000'),'código de barras de 13 ocupa as colunas 1–13');
  assert.equal(vm.runInContext('countTxtName(__c)',ctx),'inventario_correas_2026-11-30.txt');}
 console.log('Contagem OK: arquivo TXT para o Alterdata, número digitado (vírgula, milhar, unidade inteira), diferença e totais de falta e sobra.');
