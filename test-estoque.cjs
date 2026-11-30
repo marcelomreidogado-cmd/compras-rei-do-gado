@@ -23,4 +23,11 @@ console.log('Estoque OK: unidades por nome/família/cadastro, itens por unidade 
  vm.runInContext(fs.readFileSync(__dirname+'/store.js','utf8').replace(/^const /gm,'var ').replace(/^let /gm,'var '),ctx);
  ctx.loadOperations=async()=>{};ctx.app.operationsMeta={};
  vm.runInContext('NODE_APPLY.operationsMeta=()=>{}',ctx);
- vm.runInContext('loadCentralState()',ctx).then(()=>{assert.equal(ctx.app.products[0].estoque_atual_001,3.75,'produto marcado como kg não é arredondado ao carregar');console.log('Carregamento OK: unidade definida à mão vale antes do arredondamento.');}).catch(e=>{console.error(e);process.exit(1);});}
+ vm.runInContext('loadCentralState()',ctx).then(()=>{assert.equal(ctx.app.products[0].estoque_atual_001,3.75,'produto marcado como kg não é arredondado ao carregar');// v3.20: sem unidade na planilha, item com números inteiros em todas as colunas é por unidade; nomes de pão/linguiça/nabrasa também
+{const u=p=>vm.runInContext('productMeasureUnit',ctx)(p);
+ assert.equal(u({codigo_produto:'000300',produto:'LING COSTELA VPJ',familia:'NABRASA/DUROC',estoque_atual_001:3,venda_periodo_001:129}),'un');
+ assert.equal(u({codigo_produto:'000008',produto:'PAO BRIOCHE NORMAL',familia:'HAMBURGUER',estoque_atual_001:229.5}),'un','nome de pão');
+ assert.equal(u({codigo_produto:'000710',produto:'LINGUA DEFUMADA',familia:'NABRASA/DUROC',estoque_atual_001:2.35}),'kg','língua é kg');
+ assert.equal(u({codigo_produto:'X1',produto:'CARVAO GRANDE',familia:'CHURRASCO',estoque_atual_001:12,venda_periodo_001:10,estoque_atual_002:21}),'un','inteiros em tudo');
+ assert.equal(u({codigo_produto:'X2',produto:'PICANHA ANGUS',familia:'CHURRASCO',estoque_atual_001:12,venda_periodo_001:10.35}),'kg','tem fração = kg');}
+console.log('Carregamento OK: unidade definida à mão vale antes do arredondamento.');}).catch(e=>{console.error(e);process.exit(1);});}

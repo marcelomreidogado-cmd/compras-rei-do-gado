@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.19.0-2026-11-30">
+<meta name="rdg-version" content="3.20.0-2026-11-30">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -388,7 +388,7 @@ td{font-size:13px}
 /* v3.9: sugestão — itens só de produção e tendência */
 .nb-box{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.nb-box .family-chips{flex:0 1 auto}
 .nb-input{min-height:32px;border:1px solid #d0d5dd;border-radius:8px;padding:0 10px;font:inherit;min-width:220px;max-width:100%}.nb-trend{display:flex;align-items:center;gap:8px;font-size:13px;color:#344054}
-.st-trend{font-weight:700;white-space:nowrap}.st-trend.up{color:#1d4ed8}.st-trend.down{color:#7a2e0e}
+.st-trend{font-weight:700;white-space:nowrap}.st-trend.up,.st-trend.down{color:#475467}
 
 /* v3.10: filtros da tabela de preços numa faixa só */
 .pr3-filterbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 14px;margin:0 0 12px}
@@ -459,6 +459,14 @@ td{font-size:13px}
 .importbtn,#importButton{background:var(--brand)!important;border:1px solid var(--brand)!important;color:#fff!important;box-shadow:none!important}
 .importbtn:hover,#importButton:hover{filter:brightness(1.08)}
 .qun{display:block;font-size:13px;font-weight:600;color:#475467;letter-spacing:0;margin-top:2px}
+
+/* v3.20: colunas das lojas contínuas e números pretos — só negativo em vermelho; a situação fica na barra de 3 px */
+.st-table td.st-cell{border-left:1px solid #eaecf0!important;box-shadow:none!important;position:relative}
+.st-table td.st-cell::before{content:"";position:absolute;left:-1px;top:0;bottom:0;width:3px;background:transparent}
+.st-table td.st-cell.st-rupture::before,.st-table td.st-cell.st-negative::before,.st-table td.st-cell.st-review::before{background:#f04438}
+.st-table td.st-cell.st-low::before{background:#f79009}.st-table td.st-cell.st-excess::before{background:#7a5af8}.st-table td.st-cell.st-slow::before{background:#d0d5dd}
+.st-table td.st-cell b,.st-table td.st-sale b{color:#101828!important}
+.st-table thead th{z-index:3}.st-table td.st-cell b.neg,.st-table td.st-cell.st-negative b,.st-table td.st-cell.st-review b{color:#b42318!important}
 </style>
 </head>
 <body>
@@ -571,7 +579,7 @@ td{font-size:13px}
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.19.0 · 30/11/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.20.0 · 30/11/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -606,14 +614,14 @@ td{font-size:13px}
 <script src="sugestao.js?v=3.9.0"></script>
 <script src="extrato.js?v=3.3.0"></script>
 <script src="operacoes.js?v=3.18.0"></script>
-<script src="estoque.js?v=3.17.0"></script>
+<script src="estoque.js?v=3.20.0"></script>
 <script src="contagem.js?v=3.18.0"></script>
 <script src="precificacao.js?v=3.17.0"></script>
 <script src="prices.js?v=3.17.0"></script>
-<script src="product-notes.js?v=3.2.4"></script>
+<script src="product-notes.js?v=3.20.0"></script>
 <script>
 "use strict";
-const VERSION="3.19.0-2026-11-30";
+const VERSION="3.20.0-2026-11-30";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
