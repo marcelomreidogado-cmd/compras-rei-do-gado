@@ -75,6 +75,13 @@ Já foram desfeitas por engano mais de uma vez (cores das lojas em 18/11 → 24/
 3. Medir que `document.documentElement.scrollWidth` não passa da largura da janela em todas as abas.
 4. Mostrar ao Marcelo as fotos de **antes e depois** na resposta e dizer o que não foi testado.
 
+### Conferência com dados reais (regra de 29/11/2026)
+Num teste com a planilha real, a cópia local herdou a unidade "un" dos produtos FICTÍCIOS do teste (mesmos códigos) e mostrou as picanhas em un — o sistema real estava certo (kg), mas o relatório ao Marcelo saiu errado. Para não repetir:
+1. Ao abrir o sistema com o Firebase falso e carregar dados reais, **zerar antes** tudo que vem do fictício: `app.products=[]`, `app.unitCatalog={}`, `app.salesBlocks={}`, `app.operations=[]`, `app.familyMap={}`, `app.settings` só com o padrão. Só depois `processRows(...)` e as movimentações reais.
+2. Antes de afirmar qualquer coisa sobre unidade, família, período ou configuração "do sistema", conferir no Firebase real só para leitura (`realtimedatabase_get_data` em caminhos pequenos: `core/settings`, `unitCatalog`, `core/period`, `salesBlocks/<id>/start`) — nunca concluir pela cópia local.
+3. Dados reais ficam fora do repositório (pasta de trabalho separada) e nada é gravado no Firebase real nessa conferência.
+4. Se algo na cópia parecer errado, dizer que é da cópia até confirmar no real.
+
 ### Onde fica o visual / como testar o visual
 - CSS no fim do `<style>` do `index.html` (blocos "v2.7: polimento visual", ".pn-*" marcação de compra e ".pk-row/.pk-chip" filtros de preço). Os módulos `pcp.js`, `prices.js` e `product-notes.js` devem gerar HTML com essas classes, não com estilo inline.
 - Teste: Playwright com `addInitScript` definindo `window.firebase` falso (auth + `database().ref(CENTRAL_PATH)` com `once/on/set`) devolvendo ~60 produtos fictícios nas 3 lojas; bloquear `gstatic.com/firebasejs` e `cdnjs`. Navegar clicando nos `.navbtn[data-page]` (todas as 8 abas). Rodar também `node test-*.cjs`.
