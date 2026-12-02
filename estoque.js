@@ -56,7 +56,6 @@ function stockCellHtml(x,unit,focus,i){const f=focus?' st-focus':'',none=x.statu
 /* ---------- render ---------- */
 function stockSortValue(r,key){if(key==='name')return r.product.produto;if(key==='family')return r.product.familia;if(key==='te')return r.te;if(key==='tv')return r.tv;if(key==='cov')return r.cov===Infinity?1e9:r.cov;if(key.startsWith('c'))return(r.stores[key.slice(1)]?.cov===Infinity?1e9:r.stores[key.slice(1)]?.cov)??0;if(key.startsWith('e'))return r.stores[key.slice(1)]?.e??0;if(key.startsWith('v'))return r.stores[key.slice(1)]?.v??0;return 0;}
 function setStockView(view,prop,value){const v=STOCK_VIEW[view];if(prop==='filter')v.filter=v.filter===value&&value!=='all'?'all':value;else if(prop==='store')v.store=value;else if(prop==='sort'){v.sort=v.sort.key===value?{key:value,dir:-v.sort.dir}:{key:value,dir:['name','family'].includes(value)?1:-1};}renderStockView(view);}
-function sortProducts(key){setStockView('products','sort',key);}
 function renderStockView(view){
   const isExtras=view==='extras',v=STOCK_VIEW[view],side=sideFamilies(),ids=isExtras?{search:'extrasSearch',kpis:'extrasKpis',head:'extrasHead',body:'extrasBody',count:'extrasCountLabel',stores:'extrasStores',fam:'extrasFamilies'}:{search:'productSearch',kpis:'productKpis',head:'productHead',body:'productBody',count:'productCountLabel',stores:'productStores'};
   if(!document.getElementById(ids.body))return;
