@@ -116,7 +116,6 @@ function opChart(series){
 }
 
 /* ---------- tabelas ---------- */
-function opStoreCells(p,key){return STORE_IDS.map(s=>`<td class="num store-c${STORE_IDS.indexOf(s)+1}">${p.stores[s]?.[key]?fmtMoney(p.stores[s][key]):'—'}</td>`).join('');}
 function opProductBtn(p){return`<td class="op3-name"><button type="button" class="op3-link" onclick="opOpenProduct('${encodeURIComponent(p.code)}')">${esc(p.name)}</button><small>${esc(p.code)}</small></td>`;}
 /* Tendência dos últimos 6 meses (até o mês final do período), por produto: perdas e saldo do inventário. */
 function opTrend(range){

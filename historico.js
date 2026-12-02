@@ -171,10 +171,6 @@ async function hsRegisterCurrent(){
 const HS_PAGES=['overview','purchase','products','prices','extras'];
 /* v3.15: o período fica como a primeira linha do cartão de filtros (.fbar-period) e a linha cinza de baixo (.fbar-info)
    junta o que antes ficava na faixa "Base / última importação": planilha, quando e por quem, avisos e Desfazer. */
-function hsImportInfo(){
-  const m=app.meta||{},by=m.importedBy?` por ${esc(m.importedBy)}`:'',undo=app.previousImport?.products?.length?` · <button type="button" class="fbar-link" onclick="undoImport()" title="Volta para a base que existia antes da última importação">Desfazer última importação</button>`:'';
-  return m.sourceFile?`planilha <b>${esc(m.sourceFile)}</b> · importada ${esc(formatImportMoment(m.importedAt))}${by}${undo}`:'nenhuma planilha importada';
-}
 /* v3.23: a linha de baixo do cartão de filtros mostra só o PERÍODO SELECIONADO, grande e no centro
    (com as datas para escolher quando for "Escolher datas") e o Desfazer. Avisos só os que mudam decisão:
    importação atrasada, dias sem importar e planilha × extrato. Detalhes da planilha ficam na dica (title). */
