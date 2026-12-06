@@ -88,11 +88,11 @@ function hsPlanText(start,end){
 }
 function hsAskPeriod(fileName,products){
   return new Promise(resolve=>{
-    const latest=hsLatest(),start=latest?hsDay(latest.end,1):'',end=hsToday();
+    const end=hsToday(),start=hsMonthBack(end); /* v3.26: o relatório é mensal; sugestão livre, a pessoa escolhe */
     let modal=document.getElementById('hsModal');if(!modal){modal=document.createElement('div');modal.id='hsModal';modal.className='modalback';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');document.body.appendChild(modal);}
     modal.innerHTML=`<div class="modal"><div class="modalhead"><h2>Período do relatório</h2></div><div class="modalbody">
       <p>Qual período você escolheu no Alterdata ao tirar <b>${esc(fileName)}</b>? É obrigatório: é ele que diz de quais dias são as vendas.</p>
-      <div class="hs-dates"><label>Início <input type="date" id="hsStart" value="${start}" max="${end}"></label><label>Fim <input type="date" id="hsEnd" value="${end}" max="${end}"></label></div>
+      <div class="hs-dates"><label>Início <input type="date" id="hsStart" value="${start}"></label><label>Fim <input type="date" id="hsEnd" value="${end}" max="${end}"></label></div>
       <div id="hsPlanBox" class="hs-plan"></div></div>
       <div class="modalfoot"><button class="btn" id="hsCancel" type="button">Cancelar</button><button class="btn primary" id="hsOk" type="button">Continuar</button></div></div>`;
     const imp=products?new Map(Object.entries(hsBlockFrom(products,{start:'',end:''},{}).s)):null,names=products?new Map(products.map(p=>[fbKey(p.codigo_produto),p.produto])):null;
@@ -176,9 +176,51 @@ const HS_PAGES=['overview','purchase','products','prices','extras'];
    importação atrasada, dias sem importar e planilha × extrato. Detalhes da planilha ficam na dica (title). */
 function hsBigPeriod(a,custom){
   const fmt=d=>d?`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`:'—';
-  const datas=custom?`<label class="pbig-d"><span class="sr-only">De</span><input type="date" value="${a.range.start}" onchange="hsSetView('custom',this.value,null)"></label><span class="pbig-a">a</span><label class="pbig-d"><span class="sr-only">Até</span><input type="date" value="${a.range.end}" onchange="hsSetView('custom',null,this.value)"></label>`:`<b>${fmt(a.range.start)}</b><span class="pbig-a">a</span><b>${fmt(a.range.end)}</b>`;
+  const datas=custom?`<label class="pbig-d"><span class="sr-only">De</span><input type="date" value="${a.range.start}" onchange="hsPickDate(this,'start')"></label><span class="pbig-a">a</span><label class="pbig-d"><span class="sr-only">Até</span><input type="date" value="${a.range.end}" onchange="hsPickDate(this,'end')"></label>`:`<b>${fmt(a.range.start)}</b><span class="pbig-a">a</span><b>${fmt(a.range.end)}</b>`;
   return`<div class="pbig"><span class="pbig-l">Período selecionado</span><span class="pbig-v">${datas}</span><span class="pbig-n">${a.covered} dia${a.covered>1?'s':''}</span></div>`;
 }
+function hsPickDate(el,which){const v=el.value;if(!/^(19|20)\d\d-\d\d-\d\d$/.test(v))return;
+  let a=which==='start'?v:hsView.start,z=which==='end'?v:hsView.end;if(a&&z&&a>z){if(which==='start')z=a;else a=z;}hsSetView('custom',a,z);}
+function hsMonthBack(d){const x=new Date(d+'T12:00:00Z');const day=x.getUTCDate();x.setUTCDate(1);x.setUTCMonth(x.getUTCMonth()-1);const last=new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0,12)).getUTCDate();x.setUTCDate(Math.min(day,last));return x.toISOString().slice(0,10);}
+/* v3.26: corrigir o período da última importação (quando foi registrada com as datas erradas) */
+function hsFixPlan(id,start,end){
+  const others=hsBlocks().filter(b=>b.id!==id&&b.start<=end&&b.end>=start);
+  return{contained:others.filter(b=>b.start>=start&&b.end<=end),cross:others.filter(b=>!(b.start>=start&&b.end<=end))};
+}
+function hsFixLatest(){
+  const last=hsLatest();if(!last)return;
+  let modal=document.getElementById('hsModal');if(!modal){modal=document.createElement('div');modal.id='hsModal';modal.className='modalback';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');document.body.appendChild(modal);}
+  modal.innerHTML=`<div class="modal"><div class="modalhead"><h2>Corrigir período da última importação</h2></div><div class="modalbody">
+    <p>A planilha <b>${esc(last.file||'')}</b> foi guardada como <b>${hsFmt(last.start)} a ${hsFmt(last.end)}</b>. Informe o período certo do relatório tirado no Alterdata. As vendas não mudam, só os dias a que pertencem.</p>
+    <div class="hs-dates"><label>Início <input type="date" id="hsFixStart" value="${hsMonthBack(last.end)}"></label><label>Fim <input type="date" id="hsFixEnd" value="${last.end}"></label></div>
+    <div id="hsFixBox" class="hs-plan"></div></div>
+    <div class="modalfoot"><button class="btn" id="hsFixCancel" type="button">Cancelar</button><button class="btn primary" id="hsFixOk" type="button">Corrigir</button></div></div>`;
+  const $=i=>document.getElementById(i),list=bs=>bs.map(b=>`<b>${hsFmt(b.start)} a ${hsFmt(b.end)}</b>`).join(', ');
+  const upd=()=>{const a=$('hsFixStart').value,z=$('hsFixEnd').value;let h='',ok=true;
+    if(!a||!z||z<a){h='<p class="hs-msg bad">A data final precisa ser igual ou depois da inicial.</p>';ok=false;}
+    else if(z>hsToday()){h='<p class="hs-msg bad">A data final não pode ser depois de hoje.</p>';ok=false;}
+    else{const p=hsFixPlan(last.id,a,z),d=hsDays(a,z);h=`<p class="hs-msg">Passa a valer de <b>${hsFmt(a)} a ${hsFmt(z)}</b> (${d} dia${d>1?'s':''}).</p>`;
+      if(p.contained.length)h+=`<p class="hs-msg warn">Substitui ${list(p.contained)}, que fica(m) dentro deste período.</p>`;
+      if(p.cross.length)h+=`<p class="hs-msg warn">${list(p.cross)} será(ão) encurtada(s) para não contar os dias em comum duas vezes (proporcional, fica marcado como estimado).</p>`;}
+    $('hsFixBox').innerHTML=h;$('hsFixOk').disabled=!ok;};
+  $('hsFixStart').onchange=$('hsFixEnd').onchange=$('hsFixStart').oninput=$('hsFixEnd').oninput=upd;
+  $('hsFixCancel').onclick=()=>modal.classList.remove('open');
+  $('hsFixOk').onclick=async()=>{const a=$('hsFixStart').value,z=$('hsFixEnd').value,w=hsFixApply(last.id,a,z);modal.classList.remove('open');
+    if(!w)return;saveState();renderAll();
+    try{await dbRef().update(cleanJson(w));showToast('Período corrigido',`A última importação agora vale de ${hsFmt(a)} a ${hsFmt(z)}.`);}catch(error){showToast('Corrigido só neste computador',firebaseErrorMessage(error),'error');}};
+  upd();modal.classList.add('open');$('hsFixStart').focus();
+}
+/* devolve as gravações (multi-caminho, nunca a raiz) */
+function hsFixApply(id,start,end){
+  const b=app.salesBlocks?.[id];if(!b||!start||!end||end<start)return null;const nid=start+'_'+end,p=hsFixPlan(id,start,end),w={};
+  for(const o of p.contained){delete app.salesBlocks[o.id];w['salesBlocks/'+o.id]=null;}
+  for(const o of p.cross){const t=hsTrimRange(o,start,end),f=hsDays(t.start,t.end)/hsDays(o.start,o.end),tid=t.start+'_'+t.end,sc=x=>Object.fromEntries(Object.entries(x||{}).map(([k,v])=>[k,(v||[]).map(n=>Math.round(num(n)*f*1000)/1000)]));
+    const nb={...app.salesBlocks[o.id],start:t.start,end:t.end,s:sc(o.s),c:sc(o.c),est:`encurtada de ${hsFmt(o.start)}–${hsFmt(o.end)}`};delete app.salesBlocks[o.id];w['salesBlocks/'+o.id]=null;app.salesBlocks[tid]=nb;w['salesBlocks/'+tid]=nb;}
+  const nb={...b,start,end};if(nid!==id){delete app.salesBlocks[id];w['salesBlocks/'+id]=null;}app.salesBlocks[nid]=nb;w['salesBlocks/'+nid]=nb;
+  if(app.period&&app.period.end===b.end){app.period={start,end};w['core/period']={start,end};}
+  hsTouch();return w;
+}
+function hsFixLink(){const l=hsLatest();return l?`<button type="button" class="fbar-link pbig-undo" onclick="hsFixLatest()" title="Última importação guardada como ${hsFmt(l.start)} a ${hsFmt(l.end)}">Corrigir período da importação</button>`:'';}
 function hsUndoLink(){return app.previousImport?.products?.length?`<button type="button" class="fbar-link pbig-undo" onclick="undoImport()" title="Volta para a base que existia antes da última importação">Desfazer última importação</button>`:'';}
 function hsParts(){
   if(!hsActive()){const p=app.period||{};return{row:`<span class="fbar-lab">Período</span><span class="hs-info">Registre o período da base atual:</span><label class="hs-d">de <input type="date" id="hsRegStart" value="${esc(p.start||'')}"></label><label class="hs-d">a <input type="date" id="hsRegEnd" value="${esc(p.end||'')}"></label><button type="button" class="btn sm primary" onclick="hsRegisterCurrent()">Registrar período</button>`,info:''};}
@@ -189,11 +231,11 @@ function hsParts(){
   const chips=Object.entries(HS_VIEWS).map(([k,l])=>`<button type="button" class="pk-chip${hsView.mode===k?' on':''}" aria-pressed="${hsView.mode===k}" onclick="hsSetView('${k}')">${l}</button>`).join('');
   const m=app.meta||{},tip=`Estoque, custo e preço de ${hsFmt(last.end)} · planilha ${m.sourceFile||''} · importada ${m.importedAt?formatImportMoment(m.importedAt):''}${m.importedBy?' por '+m.importedBy:''}`;
   return{row:`<span class="fbar-lab">Período</span><div class="pk-row">${chips}</div>`,
-    info:`<div class="pbig-row" title="${esc(tip)}">${hsBigPeriod(a,hsView.mode==='custom')}${hsUndoLink()}</div>${warn.length?`<div class="pbig-warn">${warn.join('')}</div>`:''}`};
+    info:`<div class="pbig-row" title="${esc(tip)}">${hsBigPeriod(a,hsView.mode==='custom')}${hsFixLink()}${hsUndoLink()}</div>${warn.length?`<div class="pbig-warn">${warn.join('')}</div>`:''}`};
 }
 function renderHsBars(){
   const {row,info}=hsParts();
   for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;const r=sec.querySelector('.fbar-period'),i=sec.querySelector('.fbar-per')||sec.querySelector('.fbar-info');if(r)r.innerHTML=row;if(i)i.innerHTML=info;}
   if(typeof fbarRefresh==='function')fbarRefresh();
 }
-if(typeof module!=='undefined')module.exports={hsDay,hsDays};
+if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply};
