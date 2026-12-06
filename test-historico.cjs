@@ -82,4 +82,15 @@ ctx.__m = new Map([['p000221', [140, 0, 0]]]);
 const chk = run("hsCheckExtrato(__m,'2026-11-08','2026-11-14')"); assert.equal(chk.status, 'diverge'); assert.equal(Math.round(chk.r * 100), 100);
 assert.ok(run("hsCheckHtml(hsCheckExtrato(__m,'2026-11-08','2026-11-14'),'2026-11-08','2026-11-14')").includes('Confira se o período'));
 assert.equal(run("hsCheckExtrato(__m,'2026-11-10','2026-11-20')").status, 'fora', 'extrato não cobre o período: não confere');
+// v3.26: relatório mensal sugere 1 mês; corrigir o período da última importação (caso 06/12–06/12 que era 06/11–06/12)
+assert.equal(run("hsMonthBack('2026-12-06')"), '2026-11-06'); assert.equal(run("hsMonthBack('2026-03-31')"), '2026-02-28');
+ctx.app.salesBlocks = { '2026-10-20_2026-11-10': { start: '2026-10-20', end: '2026-11-10', s: { p1: [22, 0, 0] } }, '2026-11-20_2026-11-26': { start: '2026-11-20', end: '2026-11-26', s: { p1: [7, 0, 0] } }, '2026-12-06_2026-12-06': { start: '2026-12-06', end: '2026-12-06', s: { p1: [300, 0, 0] } } };
+ctx.app.period = { start: '2026-12-06', end: '2026-12-06' }; run('hsTouch()');
+const w = run("hsFixApply('2026-12-06_2026-12-06','2026-11-06','2026-12-06')");
+assert.equal(JSON.stringify(Object.keys(ctx.app.salesBlocks).sort()), JSON.stringify(['2026-10-20_2026-11-05', '2026-11-06_2026-12-06']));
+assert.equal(w['salesBlocks/2026-12-06_2026-12-06'], null); assert.equal(w['salesBlocks/2026-11-20_2026-11-26'], null);
+assert.equal(ctx.app.salesBlocks['2026-10-20_2026-11-05'].s.p1[0], 17, 'encurta o mês anterior na proporção');
+assert.equal(ctx.app.salesBlocks['2026-11-06_2026-12-06'].s.p1[0], 300, 'vendas não mudam, só as datas');
+assert.equal(JSON.stringify(w['core/period']), JSON.stringify({ start: '2026-11-06', end: '2026-12-06' })); assert.ok(!Object.keys(w).some(k => k === '' || k === '/'), 'nunca grava a raiz');
+run("hsSetView('custom','2026-11-06','2026-12-06')"); assert.equal(run('hsAnalysis().covered'), 31); assert.equal(run('hsAnalysis().gaps.length'), 0);
 console.log('Histórico OK: confere planilha × extrato, tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
