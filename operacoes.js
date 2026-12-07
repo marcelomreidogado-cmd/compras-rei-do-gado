@@ -2,7 +2,7 @@
    Dados: app.operations (expandido por store.js a partir de compras_gerencial_v3/operations). */
 const OP_LOSS_KIND={'000058':'Limpeza','000108':'Limpeza','000109':'Limpeza','000110':'Limpeza','000111':'Limpeza','000151':'Limpeza','000152':'Sangue/líquido','000076':'Sangue/líquido','000153':'Perda na loja','000113':'Sangue/líquido','000126':'Sangue/líquido','000125':'Estragado/vencido','000044':'Estragado/vencido','000096':'Perda na loja'};
 const OP_INV_IN='000097',OP_INV_OUT='000094';
-const OP_PERIODS={month:'Mês do último extrato',prev:'Mês anterior',d30:'Últimos 30 dias',all:'Tudo',custom:'Escolher datas'};
+const OP_PERIODS={month:'Mês do último extrato',prev:'Mês anterior',d30:'30 dias',all:'Tudo',custom:'Escolher datas'};
 let op3={buy:false,buyStore:'all',buyLimit:15,period:'month',start:'',end:'',store:'all',query:'',evo:'week',metric:'loss',lossKind:'all',invSort:'volume',lossLimit:12,invLimit:12,product:''};
 /* Cores dos tipos de perda e do inventário (validadas para daltonismo; diferentes das cores das lojas). */
 const OP_KIND_COLORS={'Limpeza':'#eda100','Sangue/líquido':'#e34948','Estragado/vencido':'#6250d6','Perda na loja':'#eb6834'};
@@ -175,7 +175,7 @@ function renderOperations(){
   document.getElementById('operationCountLabel').textContent=`${app.operations.length.toLocaleString('pt-BR')} movimentações na base`;
   const range=opRange(),body=document.getElementById('op3Body');
   document.getElementById('op3Periods').innerHTML=Object.entries(OP_PERIODS).map(([k,l])=>`<button type="button" class="pk-chip${op3.period===k?' on':''}" aria-pressed="${op3.period===k}" onclick="opSetPeriod('${k}')">${l}</button>`).join('');
-  document.getElementById('op3Stores').innerHTML=[['all','Todas'],...STORE_IDS.map(s=>[s,STORES[s]])].map(([k,l])=>`<button type="button" class="pk-chip${op3.store===k?' on':''}" aria-pressed="${op3.store===k}" onclick="opSetStore('${k}')">${k!=='all'?`<i class="op3-dot" style="background:${STORE_COLORS[k]}"></i>`:''}${esc(l)}</button>`).join('');
+  document.getElementById('op3Stores').innerHTML=[['all','Todas as lojas'],...STORE_IDS.map(s=>[s,STORES[s]])].map(([k,l])=>`<button type="button" class="pk-chip${op3.store===k?' on':''}" aria-pressed="${op3.store===k}" onclick="opSetStore('${k}')">${k!=='all'?`<i class="op3-dot" style="background:${STORE_COLORS[k]}"></i>`:''}${esc(l)}</button>`).join('');
   const custom=document.getElementById('op3Custom');custom.classList.toggle('hide',op3.period!=='custom');if(range.start){document.getElementById('op3Start').value=range.start;document.getElementById('op3End').value=range.end;}
   document.getElementById('op3RangeLabel').innerHTML=range.start&&op3.period!=='custom'?`${formatDate(range.start)} <span class="pbig-a">a</span> ${formatDate(range.end)}`:'';{const nd=document.getElementById('op3RangeDays');if(nd)nd.textContent=range.start?`${opDaysBetween(range.start,range.end)} dias`:'';}
   if(!app.operations.length&&(app.operationsLoading||((app.operationsMeta?.imports||[]).length&&opsLoadedFor!==(app.operationsMeta?.importedAt||'')))){if(page.classList.contains('on'))ensureOperations();body.innerHTML=`<div class="card">${empty('Carregando movimentações…','Os meses de extrato estão sendo baixados da base central.')}</div>`;renderOpImports();return;}
