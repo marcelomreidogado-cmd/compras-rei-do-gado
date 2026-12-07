@@ -19,7 +19,7 @@ jobs:
       - run: npm install --no-save playwright@1.58.2
       - run: npx playwright install --with-deps chromium
       - name: Versão e gravação
-        run: node test-versao.cjs && node test-gravacao.cjs
+        run: node test-versao.cjs && node test-gravacao.cjs && node test-css.cjs
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
       - run: node test-extrato.cjs && node test-estoque.cjs && node test-contagem.cjs && node test-operacoes.cjs && node test-prices.cjs && node test-historico.cjs && node test-product-notes.cjs

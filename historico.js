@@ -177,7 +177,7 @@ const HS_PAGES=['overview','purchase','products','prices','extras'];
 function hsBigPeriod(a,custom){
   const fmt=d=>d?`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`:'—';
   const datas=custom?`<label class="pbig-d"><span class="sr-only">De</span><input type="date" value="${a.range.start}" onchange="hsPickDate(this,'start')"></label><span class="pbig-a">a</span><label class="pbig-d"><span class="sr-only">Até</span><input type="date" value="${a.range.end}" onchange="hsPickDate(this,'end')"></label>`:`<b>${fmt(a.range.start)}</b><span class="pbig-a">a</span><b>${fmt(a.range.end)}</b>`;
-  return`<div class="pbig"><span class="pbig-l">Período selecionado</span><span class="pbig-v">${datas}</span><span class="pbig-n">${a.covered} dia${a.covered>1?'s':''}</span></div>`;
+  return`<div class="pbig"><span class="pbig-l">Período selecionado</span><span class="pbig-v">${datas}</span><span class="pbig-n">${a.covered} dia${a.covered>1?'s':''}</span>${hsFixLink()}</div>`;
 }
 function hsPickDate(el,which){const v=el.value;if(!/^(19|20)\d\d-\d\d-\d\d$/.test(v))return;
   let a=which==='start'?v:hsView.start,z=which==='end'?v:hsView.end;if(a&&z&&a>z){if(which==='start')z=a;else a=z;}hsSetView('custom',a,z);}
@@ -220,18 +220,21 @@ function hsFixApply(id,start,end){
   if(app.period&&app.period.end===b.end){app.period={start,end};w['core/period']={start,end};}
   hsTouch();return w;
 }
-function hsFixLink(){const l=hsLatest();return l?`<button type="button" class="fbar-link pbig-undo" onclick="hsFixLatest()" title="Última importação guardada como ${hsFmt(l.start)} a ${hsFmt(l.end)}">Corrigir período da importação</button>`:'';}
+/* v3.27: discreto (ícone) no dia a dia; vira aviso só quando a última importação parece errada (1–2 dias) */
+function hsFixSuspect(){const l=hsLatest();return l&&hsDays(l.start,l.end)<=2?l:null;}
+function hsFixLink(){const l=hsLatest();return l?`<button type="button" class="fbar-link pbig-fix" onclick="hsFixLatest()" aria-label="Corrigir período da última importação" title="Corrigir período da última importação (${hsFmt(l.start)} a ${hsFmt(l.end)})">✎</button>`:'';}
 function hsUndoLink(){return app.previousImport?.products?.length?`<button type="button" class="fbar-link pbig-undo" onclick="undoImport()" title="Volta para a base que existia antes da última importação">Desfazer última importação</button>`:'';}
 function hsParts(){
   if(!hsActive()){const p=app.period||{};return{row:`<span class="fbar-lab">Período</span><span class="hs-info">Registre o período da base atual:</span><label class="hs-d">de <input type="date" id="hsRegStart" value="${esc(p.start||'')}"></label><label class="hs-d">a <input type="date" id="hsRegEnd" value="${esc(p.end||'')}"></label><button type="button" class="btn sm primary" onclick="hsRegisterCurrent()">Registrar período</button>`,info:''};}
   const a=hsAnalysis(),last=hsLatest(),warn=[];
   const late=hsDays(last.end,hsToday())-1;if(late>7)warn.push(`<span class="hs-w bad" title="A sugestão de compras usa a venda importada">Última venda importada: ${hsFmt(last.end)} (há ${late} dias)</span>`);
+  {const sus=hsFixSuspect();if(sus){const d=hsDays(sus.start,sus.end);warn.push(`<button type="button" class="hs-w bad hs-w-btn" onclick="hsFixLatest()" title="O relatório mensal ficou guardado com poucos dias">A última importação ficou com ${d} dia${d>1?'s':''} (${hsFmt(sus.start)}${d>1?' a '+hsFmt(sus.end):''}) — corrigir período</button>`);}}
   if(a.gaps.length)warn.push(`<span class="hs-w bad" title="Importe o relatório destes dias para completar">Falta importar: ${a.gaps.slice(0,3).map(g=>g.start===g.end?hsFmt(g.start):`${hsFmt(g.start)}–${hsFmt(g.end)}`).join(', ')}${a.gaps.length>3?` e mais ${a.gaps.length-3}`:''}</span>`);
   if(app.operations?.length){const c=hsCheckExtrato(a.sales,a.range.start,a.range.end,hsNames());if(c.status==='diverge')warn.push(`<span class="hs-w bad" title="${esc(hsCheckHtml(c,a.range.start,a.range.end).replace(/<[^>]+>/g,''))}">Planilha × extrato: ${c.r>0?'+':'−'}${fmtPct(Math.abs(c.r||0))} na venda</span>`);}
   const chips=Object.entries(HS_VIEWS).map(([k,l])=>`<button type="button" class="pk-chip${hsView.mode===k?' on':''}" aria-pressed="${hsView.mode===k}" onclick="hsSetView('${k}')">${l}</button>`).join('');
   const m=app.meta||{},tip=`Estoque, custo e preço de ${hsFmt(last.end)} · planilha ${m.sourceFile||''} · importada ${m.importedAt?formatImportMoment(m.importedAt):''}${m.importedBy?' por '+m.importedBy:''}`;
   return{row:`<span class="fbar-lab">Período</span><div class="pk-row">${chips}</div>`,
-    info:`<div class="pbig-row" title="${esc(tip)}">${hsBigPeriod(a,hsView.mode==='custom')}${hsFixLink()}${hsUndoLink()}</div>${warn.length?`<div class="pbig-warn">${warn.join('')}</div>`:''}`};
+    info:`<div class="pbig-row" title="${esc(tip)}">${hsBigPeriod(a,hsView.mode==='custom')}${hsUndoLink()}</div>${warn.length?`<div class="pbig-warn">${warn.join('')}</div>`:''}`};
 }
 function renderHsBars(){
   const {row,info}=hsParts();
