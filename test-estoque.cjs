@@ -31,3 +31,13 @@ console.log('Estoque OK: unidades por nome/família/cadastro, itens por unidade 
  assert.equal(u({codigo_produto:'X1',produto:'CARVAO GRANDE',familia:'CHURRASCO',estoque_atual_001:12,venda_periodo_001:10,estoque_atual_002:21}),'un','inteiros em tudo');
  assert.equal(u({codigo_produto:'X2',produto:'PICANHA ANGUS',familia:'CHURRASCO',estoque_atual_001:12,venda_periodo_001:10.35}),'kg','tem fração = kg');}
 console.log('Carregamento OK: unidade definida à mão vale antes do arredondamento.');}).catch(e=>{console.error(e);process.exit(1);});}
+// v3.29: família renomeada no Alterdata ("MOLHOS COM SAIDA" → "MOLHOS/SAIS") continua em Complementos sem ninguém mexer
+{const r=(o,n)=>JSON.stringify(vm.runInContext(`familyRenames(${JSON.stringify(o)},${JSON.stringify(n)})`,ctx));
+ const old=[{codigo_produto:'1',familia:'MOLHOS COM SAIDA'},{codigo_produto:'2',familia:'MOLHOS COM SAIDA'},{codigo_produto:'3',familia:'BEBIDAS'}];
+ const neu=[{codigo_produto:'1',familia:'MOLHOS/SAIS'},{codigo_produto:'2',familia:'MOLHOS/SAIS'},{codigo_produto:'3',familia:'BEBIDAS'},{codigo_produto:'4',familia:'TRAMONTINA'}];
+ assert.equal(r(old,neu),JSON.stringify({'MOLHOS COM SAIDA':'MOLHOS/SAIS'}));
+ ctx.app.settings={coverageDays:7};ctx.app.products=neu;
+ assert.equal(JSON.stringify([...vm.runInContext('sideFamilies()',ctx)].sort()),JSON.stringify(['BEBIDAS','MOLHOS COM SAIDA','MOLHOS/SAIS']),'sem configuração: molhos e bebidas pelo nome');
+ ctx.app.settings={coverageDays:7,sideFamilies:['BEBIDAS','MOLHOS COM SAIDA']};vm.runInContext(`migrateRenamedFamilies(${JSON.stringify(old)},${JSON.stringify(neu)})`,ctx);
+ assert.equal(JSON.stringify(ctx.app.settings.sideFamilies),JSON.stringify(['BEBIDAS','MOLHOS/SAIS']),'configuração escolhida segue o novo nome');
+ console.log('Família renomeada OK: Complementos acompanha o novo nome.');}

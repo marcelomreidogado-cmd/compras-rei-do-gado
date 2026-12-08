@@ -3,9 +3,25 @@
    - Aba Complementos: bebidas, molhos e qualquer família que o Marcelo mover para cá (acompanhamentos, sobremesas...).
    - Unidade de cada produto (kg/un): cadastro → nome → família; itens por unidade sempre em número inteiro. */
 const SIDE_FAMILIES_DEFAULT=['BEBIDAS','MOLHOS COM SAIDA'];
+/* v3.29: família de complemento pelo nome (o Alterdata pode renomear: "MOLHOS COM SAIDA" → "MOLHOS/SAIS") */
+const SIDE_FAMILY_RE=/BEBIDA|MOLHO|TEMPERO|\bSAIS\b|\bSAL\b/;
+/* Família renomeada no Alterdata: a configuração (famílias de Complementos) segue o novo nome sozinha.
+   Nome que sumiu → família que agora tem a maioria dos mesmos produtos. Devolve {antigo:novo}. */
+function familyRenames(oldProducts,newProducts){
+  const now=new Set(newProducts.map(p=>p.familia)),byCode=new Map(newProducts.map(p=>[String(p.codigo_produto),p.familia])),votes={};
+  for(const p of oldProducts||[]){const f=p.familia,g=byCode.get(String(p.codigo_produto));if(!f||now.has(f)||!g)continue;(votes[f]||(votes[f]={}))[g]=(votes[f][g]||0)+1;}
+  const out={};for(const[f,v]of Object.entries(votes)){const[g,n]=Object.entries(v).sort((a,b)=>b[1]-a[1])[0];if(n>=Math.max(1,Object.values(v).reduce((a,b)=>a+b,0)/2))out[f]=g;}return out;
+}
+function migrateRenamedFamilies(oldProducts,newProducts){
+  const map=familyRenames(oldProducts,newProducts);if(!Object.keys(map).length)return map;
+  const s=app.settings||(app.settings={}),side=Array.isArray(s.sideFamilies)?s.sideFamilies:SIDE_FAMILIES_DEFAULT.slice();
+  s.sideFamilies=[...new Set(side.map(f=>map[f]||f))].sort();s.familyRenames={...(s.familyRenames||{}),...map};
+  for(const set of [typeof STOCK_VIEW!=='undefined'?STOCK_VIEW.extras?.families:null,typeof selectedProductFamilies!=='undefined'?selectedProductFamilies:null])if(set)for(const[f,g]of Object.entries(map))if(set.delete(f))set.add(g);
+  return map;
+}
 const STOCK_FILTERS={all:'Todos',rupture:'Ruptura',negative:'Estoque negativo',low:'Cobertura baixa',excess:'Excesso',slow:'Sem giro',transfer:'Pode transferir'};
 const STOCK_VIEW={products:{filter:'all',store:'all',sort:{key:'name',dir:1}},extras:{filter:'all',store:'all',sort:{key:'name',dir:1},families:new Set()}};
-function sideFamilies(){const list=app.settings?.sideFamilies;return new Set(Array.isArray(list)?list:SIDE_FAMILIES_DEFAULT);}
+function sideFamilies(){const list=app.settings?.sideFamilies,ren=app.settings?.familyRenames||{};if(Array.isArray(list))return new Set(list.map(f=>ren[f]||f));const fams=new Set((app.products||[]).map(p=>p.familia));return new Set([...SIDE_FAMILIES_DEFAULT,...[...fams].filter(f=>SIDE_FAMILY_RE.test(String(f||'').toUpperCase()))]);}
 
 /* ---------- unidades ---------- */
 const UNIT_NAME_UN=/\b\d+\s?(ML|L|LT|LTS|LITROS?|G|GR|GRS)\b|\b(LATA|LONG ?NECK|LONG|GARRAFA|GARRAFINHA|PET|PACOTE|PCT|UNID|UND|UN|CX|CAIXA|SACHE|POTE|VIDRO|KIT|SPRAY)\b/i;
