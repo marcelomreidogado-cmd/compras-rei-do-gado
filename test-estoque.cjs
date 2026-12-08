@@ -37,7 +37,7 @@ console.log('Carregamento OK: unidade definida à mão vale antes do arredondame
  const neu=[{codigo_produto:'1',familia:'MOLHOS/SAIS'},{codigo_produto:'2',familia:'MOLHOS/SAIS'},{codigo_produto:'3',familia:'BEBIDAS'},{codigo_produto:'4',familia:'TRAMONTINA'}];
  assert.equal(r(old,neu),JSON.stringify({'MOLHOS COM SAIDA':'MOLHOS/SAIS'}));
  ctx.app.settings={coverageDays:7};ctx.app.products=neu;
- assert.equal(JSON.stringify([...vm.runInContext('sideFamilies()',ctx)].sort()),JSON.stringify(['BEBIDAS','MOLHOS COM SAIDA','MOLHOS/SAIS']),'sem configuração: molhos e bebidas pelo nome');
+ assert.equal(JSON.stringify([...vm.runInContext('sideFamilies()',ctx)].sort()),JSON.stringify(['BEBIDAS','MOLHOS COM SAIDA','MOLHOS/SAIS','TRAMONTINA']),'sem configuração: molhos e bebidas pelo nome');
  ctx.app.settings={coverageDays:7,sideFamilies:['BEBIDAS','MOLHOS COM SAIDA']};vm.runInContext(`migrateRenamedFamilies(${JSON.stringify(old)},${JSON.stringify(neu)})`,ctx);
  assert.equal(JSON.stringify(ctx.app.settings.sideFamilies),JSON.stringify(['BEBIDAS','MOLHOS/SAIS']),'configuração escolhida segue o novo nome');
  console.log('Família renomeada OK: Complementos acompanha o novo nome.');}

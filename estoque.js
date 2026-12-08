@@ -4,7 +4,7 @@
    - Unidade de cada produto (kg/un): cadastro → nome → família; itens por unidade sempre em número inteiro. */
 const SIDE_FAMILIES_DEFAULT=['BEBIDAS','MOLHOS COM SAIDA'];
 /* v3.29: família de complemento pelo nome (o Alterdata pode renomear: "MOLHOS COM SAIDA" → "MOLHOS/SAIS") */
-const SIDE_FAMILY_RE=/BEBIDA|MOLHO|TEMPERO|\bSAIS\b|\bSAL\b/;
+const SIDE_FAMILY_RE=/BEBIDA|MOLHO|TEMPERO|\bSAIS\b|\bSAL\b|TRAMONTINA/; /* TRAMONTINA a pedido do Marcelo (08/12/2026) */
 /* Família renomeada no Alterdata: a configuração (famílias de Complementos) segue o novo nome sozinha.
    Nome que sumiu → família que agora tem a maioria dos mesmos produtos. Devolve {antigo:novo}. */
 function familyRenames(oldProducts,newProducts){
