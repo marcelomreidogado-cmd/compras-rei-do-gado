@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.30.0-2026-12-09">
+<meta name="rdg-version" content="3.31.0-2026-12-09">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -590,7 +590,7 @@ td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.30.0 · 09/12/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.31.0 · 09/12/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -632,7 +632,7 @@ td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td
 <script src="product-notes.js?v=3.27.0"></script>
 <script>
 "use strict";
-const VERSION="3.30.0-2026-12-09";
+const VERSION="3.31.0-2026-12-09";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
@@ -708,6 +708,9 @@ async function handleAuthenticatedUser(user){
   catch(error){syncReady=false;setSyncStatus("Erro de conexão","error");showToast("Não foi possível carregar a base central",firebaseErrorMessage(error),"error");}
 }
 async function logoutFirebase(){clearTimeout(centralSaveTimer);syncReady=false;stopRemoteListener();currentUser=null;document.getElementById("authEmail").textContent="";if(fbAuth)await fbAuth.signOut();showAuthScreen();}
+/* v3.31: o Chrome apaga os dados do site (inclusive o login) quando o disco enche e a pessoa "sai sozinha"; pede para manter e avisa com pouco espaço. Mesmo endereço da Cesta e do Caixa. */
+async function vigiarEspaco(){try{if(!navigator.storage)return;const fixo=navigator.storage.persist?await navigator.storage.persist():false;const e=await navigator.storage.estimate();const livre=Math.round(((e.quota||0)-(e.usage||0))/1048576);if(livre<500&&!fixo)showToast("Pouco espaço livre neste computador",`${livre} MB livres. O navegador pode apagar o login e os dados do sistema — libere espaço no disco.`,"error");}catch(e){}}
+setTimeout(vigiarEspaco,4000);
 function initFirebaseSync(){
   if(window.__firebaseLoadError||typeof firebase==="undefined"){setAuthMessage("A conexão com o Firebase não carregou. Verifique a internet.");setSyncStatus("Firebase indisponível","error");return;}
   try{const firebaseApp=firebase.apps.length?firebase.app():firebase.initializeApp(FIREBASE_CONFIG);fbAuth=firebaseApp.auth();fbDB=firebaseApp.database();fbAuth.onAuthStateChanged(user=>{if(user)handleAuthenticatedUser(user);else{currentUser=null;syncReady=false;showAuthScreen();}},error=>{setAuthMessage(firebaseErrorMessage(error));setSyncStatus("Erro de autenticação","error");});}
