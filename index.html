@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.29.1-2026-12-08">
+<meta name="rdg-version" content="3.30.0-2026-12-09">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -590,14 +590,14 @@ td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.29.1 · 08/12/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.30.0 · 09/12/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
   <div class="auth-card">
     <div class="auth-head"><div class="auth-brand"><div class="auth-logo">RG</div><div><div class="auth-title">Compras Gerenciais</div><div class="auth-sub">Rei do Gado · acesso restrito</div></div></div><p>Use o mesmo e-mail e senha do sistema de Caixa para carregar a base compartilhada das três lojas.</p></div>
     <div class="auth-body">
-      <div class="auth-field"><label for="authEmailInput">E-mail</label><input id="authEmailInput" type="email" autocomplete="username" placeholder="Digite seu e-mail"></div>
+      <div class="auth-field"><label for="authEmailInput">Usuário ou e-mail</label><input id="authEmailInput" type="text" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="Ex.: marcelo ou marcelo@reidogado.com.br"></div>
       <div class="auth-field"><label for="authPasswordInput">Senha</label><input id="authPasswordInput" type="password" autocomplete="current-password" placeholder="Digite sua senha"></div>
       <div class="auth-row"><label><input id="authKeep" type="checkbox" checked> Manter acesso neste computador</label></div>
       <div class="auth-msg" id="authMessage"></div>
@@ -632,7 +632,7 @@ td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td
 <script src="product-notes.js?v=3.27.0"></script>
 <script>
 "use strict";
-const VERSION="3.29.1-2026-12-08";
+const VERSION="3.30.0-2026-12-09";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
@@ -677,14 +677,16 @@ function normalizeState(value){
   const products=Array.isArray(source.products)?source.products:[];
   return{...source,version:VERSION,products,operations:Array.isArray(source.operations)?source.operations:[],period:{start:"",end:"",...(source.period||{})},meta:{...clone(INITIAL_DATA.meta),...(source.meta||{})},operationsMeta:{...clone(INITIAL_DATA.operationsMeta),...(source.operationsMeta||{}),imports:Array.isArray(source.operationsMeta?.imports)?source.operationsMeta.imports:[]},hiddenProducts:Array.isArray(source.hiddenProducts)?source.hiddenProducts:[],familyMap:source.familyMap||Object.fromEntries(products.map(product=>[product.codigo_produto,product.familia])),settings:{coverageDays:7,safetyDays:2,roundMode:"precise",...(source.settings||{})}};
 }
+/* v3.30: igual ao Caixa — "marcelo" vira "marcelo@reidogado.com.br"; com @ fica como foi digitado */
+function emailDeUsuario(u){u=String(u||"").trim().toLowerCase().replace(/\s+/g,"");if(!u)return"";return u.includes("@")?u:u+"@reidogado.com.br";}
 function firebaseErrorMessage(error){
   const raw=`${error?.code||""} ${error?.message||error||""}`.toLowerCase();
-  if(/user-not-found|wrong-password|invalid-login-credentials|invalid-credential/.test(raw))return"E-mail ou senha inválidos.";
+  if(/user-not-found|wrong-password|invalid-login-credentials|invalid-credential/.test(raw))return"Usuário ou senha incorretos.";if(raw.includes("invalid-email"))return"Usuário inválido. Digite só o nome (ex.: marcelo) ou o e-mail completo.";if(raw.includes("user-disabled"))return"Este acesso está desativado. Avise o Marcelo.";
   if(raw.includes("too-many-requests"))return"Muitas tentativas de login. Aguarde alguns minutos e tente novamente.";
   if(raw.includes("operation-not-allowed"))return"O login por e-mail e senha não está ativo no Firebase.";
   if(/permission|denied/.test(raw))return"Seu usuário não possui permissão para acessar a base central.";
   if(/network|failed|offline/.test(raw))return"Falha de conexão. Verifique a internet e tente novamente.";
-  return error?.message||String(error||"Erro desconhecido");
+  try{console.error("Detalhe do erro:",error);}catch(e){}const msg=String(error?.message||error||"");if(error?.code||/firebase|[a-z]+\/[a-z-]+/i.test(msg))return`Não foi possível concluir${error?.code?" ("+error.code+")":""}. Tente de novo.`;return msg||"Não foi possível concluir. Tente de novo.";
 }
 function setSyncStatus(text,type=""){const status=document.getElementById("syncStatus"),label=document.getElementById("centralSaveLabel");if(status){status.textContent=`● ${text}`;status.className=`syncpill ${type}`.trim();}if(label)label.textContent=type==="ok"?"Sincronizado entre os computadores":type==="error"?"Falha na sincronização — cópia local preservada":text;}
 function setAuthMessage(text,type="error"){const target=document.getElementById("authMessage");if(!target)return;target.textContent=text||"";target.style.color=type==="ok"?"#087a55":"#b42318";}
@@ -692,8 +694,8 @@ function showAuthScreen(){document.getElementById("authScreen")?.classList.add("
 function hideAuthScreen(){document.getElementById("authScreen")?.classList.remove("open");}
 function formatImportMoment(value){if(!value)return"Nenhuma importação compartilhada";const date=new Date(value);if(Number.isNaN(date.getTime()))return"Data inválida";return new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(date).replace(","," às");}
 async function loginFirebase(){
-  const email=document.getElementById("authEmailInput").value.trim(),password=document.getElementById("authPasswordInput").value,keep=document.getElementById("authKeep").checked,button=document.getElementById("authLoginButton");
-  if(!email||!password){setAuthMessage("Preencha e-mail e senha.");return;}
+  const email=emailDeUsuario(document.getElementById("authEmailInput").value),password=document.getElementById("authPasswordInput").value,keep=document.getElementById("authKeep").checked,button=document.getElementById("authLoginButton");
+  if(!email||!password){setAuthMessage("Preencha usuário e senha.");return;}
   if(!fbAuth){setAuthMessage("A conexão com o Firebase não carregou. Verifique a internet.");return;}
   button.disabled=true;button.textContent="Entrando…";setAuthMessage("Validando acesso…","ok");
   try{await fbAuth.setPersistence(keep?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION);await fbAuth.signInWithEmailAndPassword(email,password);document.getElementById("authPasswordInput").value="";}
