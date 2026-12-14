@@ -4,10 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111827">
+<!-- v3.32: instalar como aplicativo (Chrome: ícone ⊕ na barra de endereço; Safari: Arquivo › Adicionar ao Dock). Sem service worker: o app abre sempre a versão publicada. -->
+<link rel="manifest" href="app/manifest.webmanifest">
+<link rel="icon" href="app/icone-192.png">
+<link rel="apple-touch-icon" href="app/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Compras RG">
+<meta name="application-name" content="Compras RG">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="rdg-version" content="3.31.0-2026-12-09">
+<meta name="rdg-version" content="3.32.0-2026-12-14">
 <title>Compras Gerenciais · Rei do Gado</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" onerror="window.__xlsxLoadError=true"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" onerror="window.__pdfLoadError=true"></script>
@@ -507,6 +513,7 @@ td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td
   <span class="syncpill" id="syncStatus">● Conectando</span>
   <span class="auth-email" id="authEmail"></span>
   <button class="importbtn" id="importButton" type="button"><span aria-hidden="true" class="ib-ico">⇧</span> <span class="ib-full">Importar Alterdata</span><span class="ib-short">Importar</span></button>
+  <button class="logoutbtn" id="installAppButton" type="button" hidden title="Instala o sistema como aplicativo neste computador; ele continua se atualizando sozinho">Instalar app</button>
   <button class="logoutbtn" id="logoutButton" type="button">Sair</button>
   <input id="fileInput" type="file" accept=".xls,.xlsx,.xlsm,.csv" hidden>
   <input id="operationFileInput" type="file" accept=".pdf,application/pdf" hidden>
@@ -590,7 +597,7 @@ td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td
     <div class="familygrid" id="familyGrid"></div>
   </section>
 
-  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.31.0 · 09/12/2026</div>
+  <div class="footer">Compras Gerenciais · Rei do Gado · Versão 3.32.0 · 14/12/2026</div>
 </main>
 
 <div class="auth-screen open" id="authScreen">
@@ -632,7 +639,7 @@ td.sc-td.pr3-neg,td.sc-td .pr3-neg,td.sc-td .op3-net.down,td.sc-td .neg,td.sc-td
 <script src="product-notes.js?v=3.27.0"></script>
 <script>
 "use strict";
-const VERSION="3.31.0-2026-12-09";
+const VERSION="3.32.0-2026-12-14";
 const INITIAL_DATA={"products":[],"operations":[],"period":{"start":"","end":""},"meta":{"sourceFile":"","validRows":0,"ignoredRows":0,"productCount":0,"familyCount":0,"familyConflicts":0,"inferredFamilies":0,"newProducts":0,"importedAt":""},"operationsMeta":{"imports":[],"importedAt":"","importedBy":""}};
 const STORES={"001":"Coronel","002":"Correas","003":"Bingen"};
 const STORE_IDS=Object.keys(STORES);
@@ -709,6 +716,10 @@ async function handleAuthenticatedUser(user){
 }
 async function logoutFirebase(){clearTimeout(centralSaveTimer);syncReady=false;stopRemoteListener();currentUser=null;document.getElementById("authEmail").textContent="";if(fbAuth)await fbAuth.signOut();showAuthScreen();}
 /* v3.31: o Chrome apaga os dados do site (inclusive o login) quando o disco enche e a pessoa "sai sozinha"; pede para manter e avisa com pouco espaço. Mesmo endereço da Cesta e do Caixa. */
+/* v3.32: botão "Instalar app" (só aparece quando o navegador oferece a instalação e o sistema ainda não está instalado) */
+let installPrompt=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;const b=document.getElementById("installAppButton");if(b)b.hidden=false;});
+window.addEventListener("appinstalled",()=>{installPrompt=null;const b=document.getElementById("installAppButton");if(b)b.hidden=true;showToast("Aplicativo instalado","O Compras abre agora pelo ícone, como um programa. Ele se atualiza sozinho com o site.");});
+document.addEventListener("click",async e=>{if(e.target?.id!=="installAppButton"||!installPrompt)return;installPrompt.prompt();try{await installPrompt.userChoice;}catch(_){}installPrompt=null;e.target.hidden=true;});
 async function vigiarEspaco(){try{if(!navigator.storage)return;const fixo=navigator.storage.persist?await navigator.storage.persist():false;const e=await navigator.storage.estimate();const livre=Math.round(((e.quota||0)-(e.usage||0))/1048576);if(livre<500&&!fixo)showToast("Pouco espaço livre neste computador",`${livre} MB livres. O navegador pode apagar o login e os dados do sistema — libere espaço no disco.`,"error");}catch(e){}}
 setTimeout(vigiarEspaco,4000);
 function initFirebaseSync(){
