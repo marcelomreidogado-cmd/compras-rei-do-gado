@@ -74,7 +74,7 @@ function hsPlanText(start,end){
   if(end<start)return{html:'<p class="hs-msg bad">A data final precisa ser igual ou depois da inicial.</p>',ok:false};
   if(end>hsToday())return{html:'<p class="hs-msg bad">A data final não pode ser depois de hoje.</p>',ok:false};
   const p=hsPlan(start,end),dias=hsDays(start,end),list=bs=>bs.map(b=>`<b>${hsFmt(b.start)} a ${hsFmt(b.end)}</b>`).join(', ');
-  let h=`<p class="hs-msg">Vendas de <b>${hsFmt(start)} a ${hsFmt(end)}</b> (${dias} dia${dias>1?'s':''}) entram no histórico${p.isLatest?' e o estoque, custo e preço passam a ser os deste relatório.':'. É um período antigo: o estoque, custo e preço atuais não mudam.'}</p>`;
+  let h=`<p class="hs-msg">Vendas de <b>${hsFmt(start)} a ${hsFmt(end)}</b> (${dias} dia${dias>1?'s':''}) entram no histórico${p.isLatest?' e o estoque, custo e preço passam a ser os deste relatório.':'. É um período antigo: o estoque, custo e preço atuais não mudam, e depois de importar a tela passa a mostrar estas datas.'}</p>`;
   if(p.same&&!p.cross.length)h+=`<p class="hs-msg warn">Este período já foi importado: a importação anterior dele é substituída (não soma).</p>`;
   const menores=p.contained.filter(b=>b!==p.same);if(menores.length)h+=`<p class="hs-msg warn">Substitui ${menores.length} importação(ões) que ficam dentro deste período: ${list(menores)}.</p>`;
   if(p.cross.length){
@@ -179,6 +179,9 @@ function hsBigPeriod(a,custom){
   const datas=custom?`<label class="pbig-d"><span class="sr-only">De</span><input type="date" value="${a.range.start}" onchange="hsPickDate(this,'start')"></label><span class="pbig-a">a</span><label class="pbig-d"><span class="sr-only">Até</span><input type="date" value="${a.range.end}" onchange="hsPickDate(this,'end')"></label>`:`<b>${fmt(a.range.start)}</b><span class="pbig-a">a</span><b>${fmt(a.range.end)}</b>`;
   return`<div class="pbig"><span class="pbig-l">Período selecionado</span><span class="pbig-v">${datas}</span><span class="pbig-n">${a.covered} dia${a.covered>1?'s':''}</span>${hsFixLink()}</div>`;
 }
+/* v3.33: importou um período que não é o mais recente (ex.: Natal do ano passado) → a tela passa a mostrar
+   exatamente esse período; antes continuava na "Última importação" e parecia que a data não tinha sido aceita. */
+function hsShowImported(per){if(!per||!per.start||!per.end)return;if(per.isLatest&&per.action!=='snapshot'){if(hsView.mode==='custom')hsSetView('last');return;}hsSetView('custom',per.start,per.end);}
 function hsPickDate(el,which){const v=el.value;if(!/^(19|20)\d\d-\d\d-\d\d$/.test(v))return;
   let a=which==='start'?v:hsView.start,z=which==='end'?v:hsView.end;if(a&&z&&a>z){if(which==='start')z=a;else a=z;}hsSetView('custom',a,z);}
 function hsMonthBack(d){const x=new Date(d+'T12:00:00Z');const day=x.getUTCDate();x.setUTCDate(1);x.setUTCMonth(x.getUTCMonth()-1);const last=new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0,12)).getUTCDate();x.setUTCDate(Math.min(day,last));return x.toISOString().slice(0,10);}
@@ -241,4 +244,4 @@ function renderHsBars(){
   for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;const r=sec.querySelector('.fbar-period'),i=sec.querySelector('.fbar-per')||sec.querySelector('.fbar-info');if(r)r.innerHTML=row;if(i)i.innerHTML=info;}
   if(typeof fbarRefresh==='function')fbarRefresh();
 }
-if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply};
+if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply,hsShowImported};

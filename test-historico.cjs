@@ -93,4 +93,16 @@ assert.equal(ctx.app.salesBlocks['2026-10-20_2026-11-05'].s.p1[0], 17, 'encurta 
 assert.equal(ctx.app.salesBlocks['2026-11-06_2026-12-06'].s.p1[0], 300, 'vendas não mudam, só as datas');
 assert.equal(JSON.stringify(w['core/period']), JSON.stringify({ start: '2026-11-06', end: '2026-12-06' })); assert.ok(!Object.keys(w).some(k => k === '' || k === '/'), 'nunca grava a raiz');
 run("hsSetView('custom','2026-11-06','2026-12-06')"); assert.equal(run('hsAnalysis().covered'), 31); assert.equal(run('hsAnalysis().gaps.length'), 0);
+// v3.33: importar o Natal do ano passado (período antigo) → a tela passa a mostrar esse período (reclamação de 16/12/2026)
+{ const vendaAtual = run("hsSetView('last'); hsRange().end");
+  const per = { start: '2025-12-22', end: '2025-12-28', action: 'save', ...run("hsPlan('2025-12-22','2025-12-28')") };
+  assert.equal(per.isLatest, false, 'Natal do ano passado é período antigo');
+  ctx.__p = [prod(300)]; ctx.__per = per; run('hsApply(__per,__p,{sourceFile:"natal.xls"})'); run('hsShowImported(__per)');
+  assert.deepEqual(JSON.parse(JSON.stringify(run('hsRange()'))), { start: '2025-12-22', end: '2025-12-28' }, 'a tela mostra 22/12 a 28/12 depois de importar');
+  assert.equal(venda(), 300, 'as vendas mostradas são as do relatório de Natal');
+  const now = { start: hsDayPlus(vendaAtual, 1), end: hsDayPlus(vendaAtual, 7) };
+  function hsDayPlus(d, n) { return run(`hsDay('${d}',${n})`); }
+  const per2 = { ...now, action: 'save', ...run(`hsPlan('${now.start}','${now.end}')`) }; ctx.__per = per2; ctx.__p = [prod(50)];
+  run('hsApply(__per,__p,{sourceFile:"semana.xls"})'); run('hsShowImported(__per)');
+  assert.equal(run('hsView.mode'), 'last', 'importar a semana mais nova volta para "Última importação"'); assert.equal(venda(), 50); }
 console.log('Histórico OK: confere planilha × extrato, tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
