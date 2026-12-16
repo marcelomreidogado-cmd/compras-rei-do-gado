@@ -53,7 +53,7 @@ importar('2026-11-09', '2026-11-10', 999, 'snapshot'); assert.equal(ord(ctx.app.
 for (const k of Object.keys(ctx.app.salesBlocks)) delete ctx.app.salesBlocks[k]; run('hsTouch()');
 importar('2026-06-01', '2026-11-29', 1820);
 p = run("hsPlan('2026-11-23','2026-11-30')"); assert.equal(p.trimmable.length, 1);
-assert.ok(run("hsPlanText('2026-11-23','2026-11-29')").html.includes('Recomendado'));
+assert.ok(run("hsPlanText('2026-11-23','2026-11-29')").html.includes('Já marcado'));
 const b10 = importar('2026-11-23', '2026-11-30', 80, 'trim');
 assert.ok(ctx.app.salesBlocks['2026-06-01_2026-11-22'], 'base encurtada até o dia anterior');
 assert.equal(ctx.app.salesBlocks['2026-06-01_2026-11-22'].s.p000221[0], 1750, '1820 × 175/182 dias');
@@ -105,4 +105,13 @@ run("hsSetView('custom','2026-11-06','2026-12-06')"); assert.equal(run('hsAnalys
   const per2 = { ...now, action: 'save', ...run(`hsPlan('${now.start}','${now.end}')`) }; ctx.__per = per2; ctx.__p = [prod(50)];
   run('hsApply(__per,__p,{sourceFile:"semana.xls"})'); run('hsShowImported(__per)');
   assert.equal(run('hsView.mode'), 'last', 'importar a semana mais nova volta para "Última importação"'); assert.equal(venda(), 50); }
+// v3.34: Ano Novo (28/12–03/01) cruza o Natal (22/12–28/12) no dia 28 → "encurtar" já vem marcado e o Natal não some
+{ const h = run("hsPlanText('2025-12-28','2026-01-03')").html;
+  assert.ok(/value="trim" checked/.test(h), 'encurtar já vem marcado quando cruza');
+  const per = { start: '2025-12-28', end: '2026-01-03', action: 'trim', ...run("hsPlan('2025-12-28','2026-01-03')") };
+  ctx.__p = [prod(500)]; ctx.__per = per; run('hsApply(__per,__p,{sourceFile:"ano novo.xls"})');
+  const ids = Object.keys(ctx.app.salesBlocks);
+  assert.ok(ids.includes('2025-12-22_2025-12-27'), 'Natal fica de 22/12 a 27/12'); assert.ok(ids.includes('2025-12-28_2026-01-03'));
+  assert.ok(!ids.includes('2025-12-22_2025-12-28'));
+  run("hsSetView('custom','2025-12-28','2026-01-03')"); assert.equal(venda(), 500, 'o período do Ano Novo mostra só o relatório do Ano Novo'); }
 console.log('Histórico OK: confere planilha × extrato, tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
