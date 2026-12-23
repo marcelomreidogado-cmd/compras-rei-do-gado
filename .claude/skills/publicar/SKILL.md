@@ -25,7 +25,7 @@ Decisão do Marcelo (23/11/2026): **alteração que passa nos testes é publicad
    ```
    Só siga com `completed:success`. Se falhar, abra o log do workflow, corrija, suba de novo.
 7. **Merge:** `gh api -X PUT repos/marcelomreidogado-cmd/compras-rei-do-gado/pulls/<n>/merge -f merge_method=merge`.
-8. **Conferir no ar** depois de ~1–2 min: o rodapé do site deve mostrar a nova versão. A página fica guardada em cache por alguns minutos; se ainda mostrar a anterior, diga isso e peça ao Marcelo para recarregar com Cmd + Shift + R.
+8. **Conferir no ar** depois de ~1–2 min: a meta `rdg-version` da página deve trazer a nova versão (o rodapé fica escondido). A página fica guardada em cache por alguns minutos; se ainda mostrar a anterior, diga isso e peça ao Marcelo para recarregar com Cmd + Shift + R.
 
 ## Resposta ao Marcelo
 Curta, em português: o que mudou para ele, a versão publicada, o que foi testado (abas e larguras) e o que não deu para testar (ex.: Firebase real). Uma foto do antes/depois quando a mudança for visual.
