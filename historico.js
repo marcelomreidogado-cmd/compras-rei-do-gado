@@ -86,6 +86,11 @@ function hsPlanText(start,end){
   }
   return{html:h,ok:true};
 }
+/* v3.35 (27/12/2026, pedido do Marcelo: "tirar as datas"): a importação não pergunta mais o período.
+   O relatório é o do último mês: vale de 1 mês atrás até hoje (hsMonthBack). O que cruza com importações
+   antigas é encurtado (vale só o relatório novo); se precisar ajustar depois, o ✎ "Corrigir período" continua. */
+function hsAutoPeriod(){const end=hsToday(),start=hsMonthBack(end),p=hsPlan(start,end);
+  const action=p.cross.length?(p.trimmable.length===p.cross.length?'trim':'replace'):'save';return{start,end,action,...p};}
 function hsAskPeriod(fileName,products){
   return new Promise(resolve=>{
     const end=hsToday(),start=hsMonthBack(end); /* v3.26: o relatório é mensal; sugestão livre, a pessoa escolhe */
@@ -244,4 +249,4 @@ function renderHsBars(){
   for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;const r=sec.querySelector('.fbar-period'),i=sec.querySelector('.fbar-per')||sec.querySelector('.fbar-info');if(r)r.innerHTML=row;if(i)i.innerHTML=info;}
   if(typeof fbarRefresh==='function')fbarRefresh();
 }
-if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply,hsShowImported};
+if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply,hsShowImported,hsAutoPeriod};
