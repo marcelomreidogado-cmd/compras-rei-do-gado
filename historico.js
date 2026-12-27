@@ -86,26 +86,23 @@ function hsPlanText(start,end){
   }
   return{html:h,ok:true};
 }
-/* v3.35 (27/12/2026, pedido do Marcelo: "tirar as datas"): a importação não pergunta mais o período.
-   O relatório é o do último mês: vale de 1 mês atrás até hoje (hsMonthBack). O que cruza com importações
-   antigas é encurtado (vale só o relatório novo); se precisar ajustar depois, o ✎ "Corrigir período" continua. */
-function hsAutoPeriod(){const end=hsToday(),start=hsMonthBack(end),p=hsPlan(start,end);
-  const action=p.cross.length?(p.trimmable.length===p.cross.length?'trim':'replace'):'save';return{start,end,action,...p};}
+/* v3.36: 28/12 a 03/01 com o ano do início igual ao do fim (o campo de data guarda o ano) → o início volta um ano */
+function hsFixYear(a,z){if(!a||!z||z>=a)return a;const b=(Number(a.slice(0,4))-1)+a.slice(4);return b<=z&&hsDays(b,z)<=62?b:a;}
 function hsAskPeriod(fileName,products){
   return new Promise(resolve=>{
-    const end=hsToday(),start=hsMonthBack(end); /* v3.26: o relatório é mensal; sugestão livre, a pessoa escolhe */
+    const end=hsToday(); /* v3.36: datas livres e sem obrigação (ex.: segunda a segunda, ou os dias do ano passado) */
     let modal=document.getElementById('hsModal');if(!modal){modal=document.createElement('div');modal.id='hsModal';modal.className='modalback';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');document.body.appendChild(modal);}
     modal.innerHTML=`<div class="modal"><div class="modalhead"><h2>Período do relatório</h2></div><div class="modalbody">
-      <p>Qual período você escolheu no Alterdata ao tirar <b>${esc(fileName)}</b>? É obrigatório: é ele que diz de quais dias são as vendas.</p>
-      <div class="hs-dates"><label>Início <input type="date" id="hsStart" value="${start}"></label><label>Fim <input type="date" id="hsEnd" value="${end}" max="${end}"></label></div>
+      <p>Se quiser, informe o período que você escolheu no Alterdata ao tirar <b>${esc(fileName)}</b> (ex.: de segunda a segunda, ou os mesmos dias do ano passado). Pode deixar em branco.</p>
+      <div class="hs-dates"><label>Início <input type="date" id="hsStart" value=""></label><label>Fim <input type="date" id="hsEnd" value="" max="${end}"></label></div>
       <div id="hsPlanBox" class="hs-plan"></div></div>
       <div class="modalfoot"><button class="btn" id="hsCancel" type="button">Cancelar</button><button class="btn primary" id="hsOk" type="button">Continuar</button></div></div>`;
     const imp=products?new Map(Object.entries(hsBlockFrom(products,{start:'',end:''},{}).s)):null,names=products?new Map(products.map(p=>[fbKey(p.codigo_produto),p.produto])):null;
-    const $=id=>document.getElementById(id),upd=()=>{const a=$('hsStart').value,z=$('hsEnd').value,t=hsPlanText(a,z);$('hsPlanBox').innerHTML=t.html+(imp&&a&&z&&z>=a?(app.operations?.length?hsCheckHtml(hsCheckExtrato(imp,a,z,names),a,z):app.operationsLoading?'<p class="hs-msg hs-muted">Conferindo com o extrato…</p>':''):'');const chk=()=>{$('hsOk').disabled=!(t.ok||(t.needChoice&&modal.querySelector('input[name=hsAction]:checked')));};modal.querySelectorAll('input[name=hsAction]').forEach(r=>r.onchange=chk);chk();};
+    const $=id=>document.getElementById(id),upd=()=>{let a=$('hsStart').value,z=$('hsEnd').value;const fx=hsFixYear(a,z);if(fx!==a){$('hsStart').value=a=fx;}if(!a&&!z){$('hsPlanBox').innerHTML='<p class="hs-msg">Sem datas: o estoque, o custo e o preço passam a ser os desta planilha; as vendas analisadas continuam as da última importação com datas.</p>';$('hsOk').disabled=false;return;}const t=hsPlanText(a,z);$('hsPlanBox').innerHTML=t.html+(imp&&a&&z&&z>=a?(app.operations?.length?hsCheckHtml(hsCheckExtrato(imp,a,z,names),a,z):app.operationsLoading?'<p class="hs-msg hs-muted">Conferindo com o extrato…</p>':''):'');const chk=()=>{$('hsOk').disabled=!(t.ok||(t.needChoice&&modal.querySelector('input[name=hsAction]:checked')));};modal.querySelectorAll('input[name=hsAction]').forEach(r=>r.onchange=chk);chk();};
     const finish=v=>{modal.classList.remove('open');resolve(v);};
     $('hsStart').onchange=$('hsEnd').onchange=upd;$('hsStart').oninput=$('hsEnd').oninput=upd;
     $('hsCancel').onclick=()=>finish(null);
-    $('hsOk').onclick=()=>{const s=$('hsStart').value,e=$('hsEnd').value,a=modal.querySelector('input[name=hsAction]:checked')?.value||'save';finish({start:s,end:e,action:a,...hsPlan(s,e)});};
+    $('hsOk').onclick=()=>{const s=$('hsStart').value,e=$('hsEnd').value;if(!s&&!e)return finish({start:'',end:'',action:'none',isLatest:true});const a=modal.querySelector('input[name=hsAction]:checked')?.value||'save';finish({start:s,end:e,action:a,...hsPlan(s,e)});};
     upd();modal.classList.add('open');$('hsStart').focus();
     if(imp&&!app.operations?.length&&typeof ensureOperations==='function'){app.operationsLoading=true;ensureOperations().then(()=>{if(modal.classList.contains('open'))upd();}).catch(()=>{app.operationsLoading=false;});}
   });
@@ -249,4 +246,4 @@ function renderHsBars(){
   for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;const r=sec.querySelector('.fbar-period'),i=sec.querySelector('.fbar-per')||sec.querySelector('.fbar-info');if(r)r.innerHTML=row;if(i)i.innerHTML=info;}
   if(typeof fbarRefresh==='function')fbarRefresh();
 }
-if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply,hsShowImported,hsAutoPeriod};
+if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply,hsShowImported,hsFixYear};

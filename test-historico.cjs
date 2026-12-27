@@ -114,11 +114,8 @@ run("hsSetView('custom','2026-11-06','2026-12-06')"); assert.equal(run('hsAnalys
   assert.ok(ids.includes('2025-12-22_2025-12-27'), 'Natal fica de 22/12 a 27/12'); assert.ok(ids.includes('2025-12-28_2026-01-03'));
   assert.ok(!ids.includes('2025-12-22_2025-12-28'));
   run("hsSetView('custom','2025-12-28','2026-01-03')"); assert.equal(venda(), 500, 'o período do Ano Novo mostra só o relatório do Ano Novo'); }
-// v3.35: importação sem datas — vale o último mês até hoje e o que cruza é encurtado (só vale o relatório novo)
-{ const per = run('hsAutoPeriod()'), hoje = run('hsToday()');
-  assert.equal(per.end, hoje, 'termina hoje'); assert.equal(per.start, run(`hsMonthBack('${hoje}')`), 'começa 1 mês antes');
-  assert.ok(['save', 'trim', 'replace'].includes(per.action)); assert.ok(per.isLatest, 'é sempre a importação mais nova');
-  ctx.__p = [prod(900)]; ctx.__per = per; run('hsApply(__per,__p,{sourceFile:"mes.xls"})'); run('hsShowImported(__per)');
-  assert.equal(run('hsView.mode'), 'last'); assert.equal(venda(), 900, 'a tela mostra só o relatório novo');
-  for (const b of run('hsBlocks()')) assert.ok(b.end < per.start || b.start > per.end || (b.start === per.start && b.end === per.end), 'nenhum bloco antigo fica dentro do mês importado'); }
+// v3.36: datas livres — 28/12 a 03/01 digitado com o mesmo ano vira 28/12 do ano anterior; sem datas é permitido
+assert.equal(run("hsFixYear('2026-12-28','2026-01-03')"), '2025-12-28');
+assert.equal(run("hsFixYear('2026-12-21','2026-12-28')"), '2026-12-21', 'segunda a segunda não muda');
+assert.equal(run("hsFixYear('2026-06-01','2026-01-03')"), '2026-06-01', 'erro grande não é "consertado"');
 console.log('Histórico OK: confere planilha × extrato, tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
