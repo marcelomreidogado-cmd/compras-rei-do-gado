@@ -88,6 +88,11 @@ function hsPlanText(start,end){
 }
 /* v3.36: 28/12 a 03/01 com o ano do início igual ao do fim (o campo de data guarda o ano) → o início volta um ano */
 function hsFixYear(a,z){if(!a||!z||z>=a)return a;const b=(Number(a.slice(0,4))-1)+a.slice(4);return b<=z&&hsDays(b,z)<=62?b:a;}
+/* v3.37 (29/12/2026, Marcelo): a importação NÃO pede data. Vendas e estoque da planilha valem na hora como
+   "Última importação" (bloco marcado semData; conta 7 dias para a venda por dia, que é a semana que ele costuma tirar).
+   O que cruza com importações anteriores é encurtado (só vale o novo). Data só se ele quiser, pelo ✎ do período. */
+function hsUndated(){const end=hsToday(),start=hsDay(end,-6),p=hsPlan(start,end);
+  const action=p.cross.length?(p.trimmable.length===p.cross.length?'trim':'replace'):'save';return{start,end,action,semData:true,...p};}
 function hsAskPeriod(fileName,products){
   return new Promise(resolve=>{
     const end=hsToday(); /* v3.36: datas livres e sem obrigação (ex.: segunda a segunda, ou os dias do ano passado) */
@@ -140,7 +145,7 @@ function hsCheckHtml(c,start,end){
 }
 /* monta o bloco a partir dos produtos importados e prepara a gravação (multi-caminho, junto com o core) */
 function hsBlockFrom(products,per,meta){
-  const r=v=>Math.round(num(v)*1000)/1000,blk={start:per.start,end:per.end,file:meta?.sourceFile||'',importedAt:meta?.importedAt||new Date().toISOString(),importedBy:(typeof currentUser!=='undefined'&&currentUser?.email)||meta?.importedBy||'',s:{},c:{}};
+  const r=v=>Math.round(num(v)*1000)/1000,blk={start:per.start,end:per.end,file:meta?.sourceFile||'',importedAt:meta?.importedAt||new Date().toISOString(),importedBy:(typeof currentUser!=='undefined'&&currentUser?.email)||meta?.importedBy||'',s:{},c:{}};if(per.semData)blk.semData=true;
   for(const p of products){const k=fbKey(p.codigo_produto),s=STORE_IDS.map(st=>r(p['venda_periodo_'+st])),c=STORE_IDS.map(st=>r(p['compra_periodo_'+st]));if(s.some(Boolean))blk.s[k]=s;if(c.some(Boolean))blk.c[k]=c;}
   return blk;
 }
@@ -178,6 +183,8 @@ const HS_PAGES=['overview','purchase','products','prices','extras'];
    importação atrasada, dias sem importar e planilha × extrato. Detalhes da planilha ficam na dica (title). */
 function hsBigPeriod(a,custom){
   const fmt=d=>d?`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`:'—';
+  const ult=typeof hsLatest==='function'&&hsLatest(),semData=!custom&&hsView.mode==='last'&&ult?.semData;
+  if(semData)return`<div class="pbig"><span class="pbig-l">Última importação</span><span class="pbig-v"><b>sem data</b></span><span class="pbig-n">conta ${a.covered} dias</span>${hsFixLink()}</div>`;
   const datas=custom?`<label class="pbig-d"><span class="sr-only">De</span><input type="date" value="${a.range.start}" onchange="hsPickDate(this,'start')"></label><span class="pbig-a">a</span><label class="pbig-d"><span class="sr-only">Até</span><input type="date" value="${a.range.end}" onchange="hsPickDate(this,'end')"></label>`:`<b>${fmt(a.range.start)}</b><span class="pbig-a">a</span><b>${fmt(a.range.end)}</b>`;
   return`<div class="pbig"><span class="pbig-l">Período selecionado</span><span class="pbig-v">${datas}</span><span class="pbig-n">${a.covered} dia${a.covered>1?'s':''}</span>${hsFixLink()}</div>`;
 }
@@ -221,7 +228,7 @@ function hsFixApply(id,start,end){
   for(const o of p.contained){delete app.salesBlocks[o.id];w['salesBlocks/'+o.id]=null;}
   for(const o of p.cross){const t=hsTrimRange(o,start,end),f=hsDays(t.start,t.end)/hsDays(o.start,o.end),tid=t.start+'_'+t.end,sc=x=>Object.fromEntries(Object.entries(x||{}).map(([k,v])=>[k,(v||[]).map(n=>Math.round(num(n)*f*1000)/1000)]));
     const nb={...app.salesBlocks[o.id],start:t.start,end:t.end,s:sc(o.s),c:sc(o.c),est:`encurtada de ${hsFmt(o.start)}–${hsFmt(o.end)}`};delete app.salesBlocks[o.id];w['salesBlocks/'+o.id]=null;app.salesBlocks[tid]=nb;w['salesBlocks/'+tid]=nb;}
-  const nb={...b,start,end};if(nid!==id){delete app.salesBlocks[id];w['salesBlocks/'+id]=null;}app.salesBlocks[nid]=nb;w['salesBlocks/'+nid]=nb;
+  const nb={...b,start,end};delete nb.semData;if(nid!==id){delete app.salesBlocks[id];w['salesBlocks/'+id]=null;}app.salesBlocks[nid]=nb;w['salesBlocks/'+nid]=nb;
   if(app.period&&app.period.end===b.end){app.period={start,end};w['core/period']={start,end};}
   hsTouch();return w;
 }
@@ -246,4 +253,4 @@ function renderHsBars(){
   for(const pg of HS_PAGES){const sec=document.getElementById('page-'+pg);if(!sec)continue;const r=sec.querySelector('.fbar-period'),i=sec.querySelector('.fbar-per')||sec.querySelector('.fbar-info');if(r)r.innerHTML=row;if(i)i.innerHTML=info;}
   if(typeof fbarRefresh==='function')fbarRefresh();
 }
-if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply,hsShowImported,hsFixYear};
+if(typeof module!=='undefined')module.exports={hsDay,hsDays,hsMonthBack,hsFixPlan,hsFixApply,hsShowImported,hsFixYear,hsUndated};

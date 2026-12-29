@@ -118,4 +118,10 @@ run("hsSetView('custom','2026-11-06','2026-12-06')"); assert.equal(run('hsAnalys
 assert.equal(run("hsFixYear('2026-12-28','2026-01-03')"), '2025-12-28');
 assert.equal(run("hsFixYear('2026-12-21','2026-12-28')"), '2026-12-21', 'segunda a segunda não muda');
 assert.equal(run("hsFixYear('2026-06-01','2026-01-03')"), '2026-06-01', 'erro grande não é "consertado"');
+// v3.37: importação sem data — vale na hora como "Última importação", 7 dias, e a tela volta para ela mesmo se estava em outras datas
+{ run("hsSetView('custom','2025-12-28','2026-01-06')"); const per = run('hsUndated()');
+  assert.ok(per.semData && per.isLatest); assert.equal(run(`hsDays('${per.start}','${per.end}')`), 7);
+  ctx.__p = [prod(777)]; ctx.__per = per; run('hsApply(__per,__p,{sourceFile:"semana.xls"})'); run("hsSetView('last')");
+  assert.equal(venda(), 777, 'as vendas da planilha aparecem na hora'); assert.equal(run('hsPeriodDays()'), 7);
+  assert.ok(run('hsLatest().semData')); }
 console.log('Histórico OK: confere planilha × extrato, tendência de 7 dias e itens só de produção na sugestão, encurta a base quando a semana nova cruza, substitui o mesmo período, a semana engloba os dias, nunca soma dia repetido, avisa quando cruza, buraco e parcial aparecem, desfazer volta igual.');
